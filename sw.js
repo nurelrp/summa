@@ -1,5 +1,5 @@
 // Offline support: the game's files come from the network when it is there (so updates arrive at once) and from the cache without it.
-const CACHE = 'summa-v6';
+const CACHE = 'summa-v7';
 const FILES = ['./', 'index.html', 'style.css', 'ui.js', 'i18n.js', 'logic.js', 'tools/bot.mjs', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-180.png', 'fonts/nunito-cyrillic.woff2', 'fonts/nunito-latin.woff2', 'privacy.html'];
 
 self.addEventListener('install', e => {

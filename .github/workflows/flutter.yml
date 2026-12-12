@@ -1,7 +1,7 @@
 # Builds the phone app (Flutter, folder app/) for Android and iOS.
 # Android: an .apk to install straight on a phone and an .aab for Google Play.
 # iOS: an unsigned build check; the App Store needs an Apple Developer account (see STORES.md).
-# A tag like v1.0.0 also publishes the .apk on the Releases page as summa.apk.
+# A tag like v1.0.0 also publishes the .apk on the Releases page as numo.apk.
 name: Flutter app
 
 on:
@@ -71,11 +71,11 @@ jobs:
           flutter build apk --release --build-number=${{ github.run_number }}
           flutter build appbundle --release --build-number=${{ github.run_number }}
           mkdir -p ../out
-          cp build/app/outputs/flutter-apk/app-release.apk ../out/summa.apk
-          cp build/app/outputs/bundle/release/app-release.aab ../out/summa.aab
+          cp build/app/outputs/flutter-apk/app-release.apk ../out/numo.apk
+          cp build/app/outputs/bundle/release/app-release.aab ../out/numo.aab
       - uses: actions/upload-artifact@v4
         with:
-          name: summa-android
+          name: numo-android
           path: out/
       - name: Publish the .apk on the Releases page
         if: startsWith(github.ref, 'refs/tags/v')
@@ -83,10 +83,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" out/summa.apk \
-            --title "Сумма $GITHUB_REF_NAME" \
-            --notes "Скачайте summa.apk на телефон Android и откройте файл, чтобы установить игру." \
-            || gh release upload "$GITHUB_REF_NAME" out/summa.apk --clobber
+          gh release create "$GITHUB_REF_NAME" out/numo.apk \
+            --title "Numo $GITHUB_REF_NAME" \
+            --notes "Скачайте numo.apk на телефон Android и откройте файл, чтобы установить игру." \
+            || gh release upload "$GITHUB_REF_NAME" out/numo.apk --clobber
 
   ios:
     needs: test

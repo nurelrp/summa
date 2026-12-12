@@ -1,4 +1,4 @@
-// «Сумма»: screens, board drawing, input, sound, music and saved progress. The rules live in logic.js, the texts in i18n.js.
+// Numo: screens, board drawing, input, sound, music and saved progress. The rules live in logic.js, the texts in i18n.js.
 import { LEVELS, CHAPTERS, Game, N, rng, minLen } from './logic.js';
 import { best } from './tools/bot.mjs';
 import { t, setLang, getLang, autoLang, chName, chAbout, ruleText, fmt } from './i18n.js';

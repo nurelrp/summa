@@ -1,4 +1,4 @@
-// «Сумма» — a puzzle with digits: connect neighbouring tiles so the chain meets the level's rule.
+// Numo — a puzzle with digits: connect neighbouring tiles so the chain meets the level's rule.
 // Flutter version of the web game (summa-ten.vercel.app).
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -54,7 +54,7 @@ class _SummaAppState extends State<SummaApp> with WidgetsBindingObserver {
   Widget build(BuildContext context) => ValueListenableBuilder(
         valueListenable: prefsTick,
         builder: (_, _, _) => MaterialApp(
-          title: tr('Сумма', 'Summa'),
+          title: 'Numo',
           navigatorKey: navKey,
           debugShowCheckedModeBanner: false,
           theme: ThemeData(fontFamily: 'Nunito', scaffoldBackgroundColor: baseTheme.bg, colorScheme: ColorScheme.fromSeed(seedColor: acc, brightness: isDark ? Brightness.dark : Brightness.light)),
@@ -96,9 +96,7 @@ class _MenuScreenState extends State<MenuScreen> with SingleTickerProviderStateM
     watchPrefs(context);
     final th = baseTheme;
     final total = save.totalStars, daily = save.daily[today()], streak = save.liveStreak;
-    final letters = isEn
-        ? [('S', const Color(0xFF1E9BE8), const Color(0xFF1577B5)), ('u', const Color(0xFF3DB33D), const Color(0xFF2A8A2A)), ('m', gold, goldD), ('m', gemC, gemD), ('a', acc, accD)]
-        : [('С', const Color(0xFF1E9BE8), const Color(0xFF1577B5)), ('у', const Color(0xFF3DB33D), const Color(0xFF2A8A2A)), ('м', gold, goldD), ('м', gemC, gemD), ('а', acc, accD)];
+    final letters = [('N', const Color(0xFF1E9BE8), const Color(0xFF1577B5)), ('u', const Color(0xFF3DB33D), const Color(0xFF2A8A2A)), ('m', gold, goldD), ('o', acc, accD)];
     final dailySub = daily != null ? tr('${'★' * daily} решена', '${'★' * daily} solved') : tr('уровень ${dailyLevel().n}', 'level ${dailyLevel().n}');
     return Scaffold(
       backgroundColor: th.bg,

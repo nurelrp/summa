@@ -196,18 +196,18 @@ const siteUrl = 'https://summa-ten.vercel.app';
 String _starsText(int s) => '⭐' * s;
 
 String shareLevel(int n, int stars, int score, int seed) => tr(
-      'Сумма · уровень $n ${_starsText(stars)} · ${grouped(score)} очков\nСможете больше? $siteUrl/?c=$n-$seed-$score',
-      'Summa · level $n ${_starsText(stars)} · ${grouped(score)} points\nCan you beat it? $siteUrl/?c=$n-$seed-$score',
+      'Numo · уровень $n ${_starsText(stars)} · ${grouped(score)} очков\nСможете больше? $siteUrl/?c=$n-$seed-$score',
+      'Numo · level $n ${_starsText(stars)} · ${grouped(score)} points\nCan you beat it? $siteUrl/?c=$n-$seed-$score',
     );
 
 String shareDaily(int n, int stars, int score, int seed, int streak) {
   final d = DateTime.now(), date = '${d.day.toString().padLeft(2, '0')}.${d.month.toString().padLeft(2, '0')}';
   final fire = streak >= 2 ? tr(' · 🔥 $streak дн.', ' · 🔥 $streak days') : '';
   return tr(
-    'Сумма · задача дня $date ${_starsText(stars)} · ${grouped(score)} очков$fire\n$siteUrl/?c=$n-$seed-$score',
-    'Summa · daily puzzle $date ${_starsText(stars)} · ${grouped(score)} points$fire\n$siteUrl/?c=$n-$seed-$score',
+    'Numo · задача дня $date ${_starsText(stars)} · ${grouped(score)} очков$fire\n$siteUrl/?c=$n-$seed-$score',
+    'Numo · daily puzzle $date ${_starsText(stars)} · ${grouped(score)} points$fire\n$siteUrl/?c=$n-$seed-$score',
   );
 }
 
-String shareMarathon(int score) => tr('Сумма · марафон: ${grouped(score)} очков\n$siteUrl', 'Summa · marathon: ${grouped(score)} points\n$siteUrl');
-String shareEndless(int score) => tr('Сумма · бесконечная игра: ${grouped(score)} очков\n$siteUrl', 'Summa · endless: ${grouped(score)} points\n$siteUrl');
+String shareMarathon(int score) => tr('Numo · марафон: ${grouped(score)} очков\n$siteUrl', 'Numo · marathon: ${grouped(score)} points\n$siteUrl');
+String shareEndless(int score) => tr('Numo · бесконечная игра: ${grouped(score)} очков\n$siteUrl', 'Numo · endless: ${grouped(score)} points\n$siteUrl');

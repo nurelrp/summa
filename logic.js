@@ -1,4 +1,4 @@
-// Game rules of «Сумма», without any drawing: the page (ui.js) and the level-balancing bot (tools/balance.mjs) share it.
+// Game rules of Numo, without any drawing: the page (ui.js) and the level-balancing bot (tools/balance.mjs) share it.
 
 export const N = 7;                                   // the board is N×N
 

@@ -1,4 +1,4 @@
-// Game rules of «Сумма», without any drawing. A faithful port of logic.js from the web version:
+// Game rules of Numo, without any drawing. A faithful port of logic.js from the web version:
 // the same random numbers, the same 110 levels, the same mechanics.
 
 const int N = 7; // the board is N×N

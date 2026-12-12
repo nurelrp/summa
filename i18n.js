@@ -1,4 +1,4 @@
-// Every visible text of «Сумма» in Russian and English. logic.js keeps its Russian chapter and rule texts;
+// Every visible text of Numo in Russian and English. logic.js keeps its Russian chapter and rule texts;
 // the English versions live here, keyed by chapter index and rule name.
 import { CHAPTERS, RULES } from './logic.js';
 
@@ -45,9 +45,9 @@ export const ruleText = (rule, t) => (cur === 'en' ? RULE_EN[rule](t) : RULES[ru
 
 const S = {
   ru: {
-    docTitle: 'Сумма — головоломка с цифрами',
+    docTitle: 'Numo — головоломка с цифрами',
     docDesc: 'Соединяйте цифры в цепочки: сумма, произведение, кратность, лесенка и плюс-минус. 110 уровней: лёд, камни, замки, часовые бомбы, марафон, бесконечная игра и задача дня.',
-    name: 'Сумма',
+    name: 'Numo',
     tagline: 'Головоломка, где цифры складываются в цепочки',
     play: 'Играть', cont: 'Продолжить',
     daily: 'Задача дня', marathon: 'Марафон', endless: 'Бесконечная игра',
@@ -130,15 +130,15 @@ const S = {
     lang: 'Язык', howToPlay: 'Как играть', done: 'Готово', privacy: 'Конфиденциальность',
     tasksReward: 'Выполните все три — и получите +1 подсказку.', tasksClaimed: 'Награда получена: +1 подсказка. Завтра — новые задания.',
     ofTotal: (a, b) => `${a} из ${b}`,
-    installKicker: 'Установка', installTitle: 'Сумма на телефоне',
+    installKicker: 'Установка', installTitle: 'Numo на телефоне',
     install1: 'Откройте игру в Safari и нажмите кнопку «Поделиться» (квадрат со стрелкой).',
     install2: 'Выберите «На экран Домой» и нажмите «Добавить».',
-    install3: 'Иконка «Сумма» появится на главном экране. Игра работает и без интернета.',
+    install3: 'Иконка Numo появится на главном экране. Игра работает и без интернета.',
     copyHere: 'Скопируйте текст и отправьте другу:',
-    shareLevel: (n, st, sc, url) => `Сумма · уровень ${n} ${st} · ${sc} очков\nСможете больше? ${url}`,
-    shareDaily: (d, st, sc, streak, url) => `Сумма · задача дня ${d} ${st} · ${sc} очков${streak >= 2 ? ` · 🔥 ${streak} дн.` : ''}\n${url}`,
-    shareMarathon: (sc, url) => `Сумма · марафон: ${fmt(sc)} очков\n${url}`,
-    shareEndless: (sc, url) => `Сумма · бесконечная игра: ${fmt(sc)} очков\n${url}`,
+    shareLevel: (n, st, sc, url) => `Numo · уровень ${n} ${st} · ${sc} очков\nСможете больше? ${url}`,
+    shareDaily: (d, st, sc, streak, url) => `Numo · задача дня ${d} ${st} · ${sc} очков${streak >= 2 ? ` · 🔥 ${streak} дн.` : ''}\n${url}`,
+    shareMarathon: (sc, url) => `Numo · марафон: ${fmt(sc)} очков\n${url}`,
+    shareEndless: (sc, url) => `Numo · бесконечная игра: ${fmt(sc)} очков\n${url}`,
     demos: [
       'Соединяйте соседние плитки — сумма цепочки должна совпасть с целью.',
       'Плитка во льду участвует в цепочке как обычная — и лёд под ней трескается. Толстый лёд надо разбить дважды.',
@@ -176,9 +176,9 @@ const S = {
   },
 
   en: {
-    docTitle: 'Summa — a number puzzle',
+    docTitle: 'Numo — a number puzzle',
     docDesc: 'Link digits into chains: sum, product, multiple, ladder and plus-minus. 110 levels: ice, stones, locks, time bombs, marathon, endless and a daily puzzle.',
-    name: 'Summa',
+    name: 'Numo',
     tagline: 'A puzzle where digits add up into chains',
     play: 'Play', cont: 'Continue',
     daily: 'Daily puzzle', marathon: 'Marathon', endless: 'Endless',
@@ -259,15 +259,15 @@ const S = {
     lang: 'Language', howToPlay: 'How to play', done: 'Done', privacy: 'Privacy',
     tasksReward: 'Finish all three to get +1 hint.', tasksClaimed: 'Reward received: +1 hint. New tasks tomorrow.',
     ofTotal: (a, b) => `${a} of ${b}`,
-    installKicker: 'Install', installTitle: 'Summa on your phone',
+    installKicker: 'Install', installTitle: 'Numo on your phone',
     install1: 'Open the game in Safari and tap the Share button (a square with an arrow).',
     install2: 'Choose «Add to Home Screen» and tap «Add».',
-    install3: 'The Summa icon appears on your home screen. The game works offline too.',
+    install3: 'The Numo icon appears on your home screen. The game works offline too.',
     copyHere: 'Copy the text and send it to a friend:',
-    shareLevel: (n, st, sc, url) => `Summa · level ${n} ${st} · ${sc} points\nCan you beat it? ${url}`,
-    shareDaily: (d, st, sc, streak, url) => `Summa · daily puzzle ${d} ${st} · ${sc} points${streak >= 2 ? ` · 🔥 ${streak} days` : ''}\n${url}`,
-    shareMarathon: (sc, url) => `Summa · marathon: ${fmt(sc)} points\n${url}`,
-    shareEndless: (sc, url) => `Summa · endless: ${fmt(sc)} points\n${url}`,
+    shareLevel: (n, st, sc, url) => `Numo · level ${n} ${st} · ${sc} points\nCan you beat it? ${url}`,
+    shareDaily: (d, st, sc, streak, url) => `Numo · daily puzzle ${d} ${st} · ${sc} points${streak >= 2 ? ` · 🔥 ${streak} days` : ''}\n${url}`,
+    shareMarathon: (sc, url) => `Numo · marathon: ${fmt(sc)} points\n${url}`,
+    shareEndless: (sc, url) => `Numo · endless: ${fmt(sc)} points\n${url}`,
     demos: [
       'Connect neighbouring tiles — the sum of the chain must match the target.',
       'A tile on ice joins a chain like any other — and the ice under it cracks. Thick ice must be broken twice.',

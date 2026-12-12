@@ -1,4 +1,4 @@
--- Leaderboard for «Сумма»: run once in Supabase → SQL Editor.
+-- Leaderboard for Numo: run once in Supabase → SQL Editor.
 -- The browser and the app use only the public (anon) key: they may read the table and add a row, nothing else.
 
 create table if not exists public.scores (
