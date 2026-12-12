@@ -714,7 +714,8 @@ const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent);
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvent = e; $('#install').hidden = false; });
 window.addEventListener('appinstalled', () => { $('#install').hidden = true; toast('Игра установлена!'); });
 if (isIOS && !standalone() && !nativeApp) $('#install').hidden = false;
-if (/Android/.test(navigator.userAgent) && !standalone() && !nativeApp) $('#apk').hidden = false;   // the app file from the Releases page
+const APK_RELEASED = false;   // turn on once the signed .apk is published on the Releases page
+if (APK_RELEASED && /Android/.test(navigator.userAgent) && !standalone() && !nativeApp) $('#apk').hidden = false;
 $('#install').onclick = async () => {
   if (installEvent) { installEvent.prompt(); const r = await installEvent.userChoice; if (r.outcome === 'accepted') $('#install').hidden = true; installEvent = null; return; }
   openCard(`<span class="chi c0">📲</span><p class="kicker">Установка</p><h2>Сумма на телефоне</h2>
