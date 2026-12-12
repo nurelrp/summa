@@ -5,6 +5,31 @@ import { best } from './tools/bot.mjs';
 const $ = s => document.querySelector(s);
 const CH_COLORS = ['#ff6b4a', '#6ccff6', '#a3acb0', '#ffd166', '#c86bff', '#3ddc97'];
 const HINTS = 3;
+const CH_ICON = ['Σ', '', '', '×', '', '÷'];
+const chi = (ci, extra = '') => `<span class="chi c${ci} ${extra}">${CH_ICON[ci]}</span>`;
+const OP = { sum: 'Σ', prod: '×', mult: '÷' };
+const DESC = {
+  sum: () => 'сложите цифры цепочки',
+  prod: () => 'перемножьте цифры цепочки',
+  mult: () => 'сумма 3+ плиток без остатка',
+};
+const NAME = { sum: 'Сумма', prod: 'Произведение', mult: 'Кратность' };
+const vibrate = ms => { try { if (navigator.userActivation?.hasBeenActive) navigator.vibrate?.(ms); } catch { /* not supported */ } };
+const setChapterColor = ci => document.documentElement.style.setProperty('--chc', CH_COLORS[ci]);
+
+// slowly rising digits behind everything
+(() => {
+  const box = document.getElementById('bg-digits');
+  for (let i = 0; i < 16; i++) {
+    const d = document.createElement('span');
+    d.textContent = 1 + Math.floor(Math.random() * 9);
+    d.style.left = Math.random() * 100 + '%';
+    d.style.fontSize = 28 + Math.random() * 60 + 'px';
+    d.style.animationDuration = 18 + Math.random() * 22 + 's';
+    d.style.animationDelay = -Math.random() * 40 + 's';
+    box.append(d);
+  }
+})();
 
 // ---------- saved progress ----------
 const SAVE_KEY = 'summa.v1';
@@ -55,6 +80,8 @@ const closeCard = () => { $('#overlay').hidden = true; };
 
 function menu() {
   $('#menu-stars').textContent = totalStars() ? `★ ${totalStars()} из 180` : '';
+  $('#ch-row').innerHTML = CHAPTERS.map((_, i) => chi(i)).join('');
+  setChapterColor(0);
   $('#play').textContent = totalStars() ? 'Продолжить' : 'Играть';
   show('menu');
 }
@@ -68,23 +95,26 @@ function map() {
     const sec = document.createElement('section');
     sec.className = 'chapter' + (unlocked(lv[0].n) ? '' : ' locked');
     sec.style.setProperty('--ch', CH_COLORS[ci]);
-    sec.innerHTML = `<header><h3><small>Глава ${ci + 1}</small>${ch.name}</h3><span class="got">★ ${got}/30</span></header>
+    const done = lv.filter(L => starsOf(L.n)).length;
+    sec.innerHTML = `<header>${chi(ci)}<h3><small>Глава ${ci + 1}</small>${ch.name}</h3><span class="got">★ ${got}/30</span></header>
+      <div class="progress"><i style="width:${done * 10}%"></i></div>
       <p>${ch.about}</p><div class="levels"></div>`;
     const grid = sec.querySelector('.levels');
     for (const L of lv) {
       const b = document.createElement('button'), s = starsOf(L.n), open = unlocked(L.n);
-      b.className = 'lv' + (!open ? ' lock' : L.n === next && !s ? ' next' : '');
+      b.className = 'lv' + (!open ? ' lock' : L.n === next && !s ? ' next' : s === 3 ? ' done3' : '');
       b.innerHTML = open ? `${L.n}<span class="st">${'<i>★</i>'.repeat(s)}${'★'.repeat(3 - s)}</span>` : '🔒';
       b.setAttribute('aria-label', open ? `Уровень ${L.n}, звёзд: ${s}` : `Уровень ${L.n} закрыт`);
       b.onclick = () => {
-        if (!open) { b.classList.remove('shake'); void b.offsetWidth; b.classList.add('shake'); sfx.bad(); return; }
+        if (!open) { b.classList.remove('shake'); void b.offsetWidth; b.classList.add('shake'); sfx.bad(); toast(`Сначала пройдите уровень ${nextLevel()}`); return; }
         start(L.n);
       };
       grid.append(b);
     }
     box.append(sec);
   });
-  $('#map-stars').textContent = `★ ${totalStars()}`;
+  $('#map-stars').textContent = `★ ${totalStars()} / 180`;
+  setChapterColor(LEVELS[next - 1].chapter);
   show('map');
   const cur = box.querySelector('.lv.next');
   if (cur) cur.scrollIntoView({ block: 'center' });
@@ -111,11 +141,15 @@ function start(n) {
   hints = HINTS; busy = false; sel = [];
   window.summa.game = game;
   $('#lvl-n').textContent = n;
+  $('#lvl-ch').textContent = `Глава ${level.chapter + 1} · ${CHAPTERS[level.chapter].name}`;
   const rule = RULES[level.rule];
-  $('#rule-name').textContent = rule.name;
-  $('#rule-target').textContent = rule.short(level.target);
+  $('#rule-op').textContent = OP[level.rule];
+  $('#rule-num').textContent = level.target;
+  $('#rule-name').textContent = level.rule === 'mult' ? `Кратно ${level.target}` : `${NAME[level.rule]} = ${level.target}`;
+  $('#rule-desc').textContent = DESC[level.rule](level.target);
   $('#rule').title = rule.text(level.target);
-  $('#rule').style.borderBottom = `3px solid ${CH_COLORS[level.chapter]}`;
+  setChapterColor(level.chapter);
+  lastGoals = '';
   $('#tiles').innerHTML = ''; els.clear();
   $('#cells').innerHTML = '';
   cellsEls = [];
@@ -135,16 +169,16 @@ function start(n) {
 
 function introHtml(chapterIntro) {
   const ch = CHAPTERS[level.chapter], rule = RULES[level.rule];
-  const goals = game.goals().map(g => `<li>${goalText(g, true)}</li>`).join('');
+  const goals = game.goals().map(g => `<li>${goalIcon(g)}${goalText(g, true)}</li>`).join('');
   const how = level.n === 1
     ? `<p>Проведите пальцем (или мышкой) по соседним плиткам — по горизонтали, вертикали или диагонали. Отпустите, когда условие выполнено.</p>
        <p>Цепочка из 5+ плиток оставляет <b>бомбу</b>: возьмите её в цепочку, и она взорвёт всё вокруг. Плитки «×2» удваивают очки.</p>` : '';
-  return `<p class="kicker">${chapterIntro ? `Глава ${level.chapter + 1}` : `Уровень ${level.n}`}</p>
-    <h2>${chapterIntro ? ch.name : `${ch.name} · ${level.k + 1}/10`}</h2>
+  return `${chi(level.chapter)}<p class="kicker">${chapterIntro ? `Новая глава · ${level.chapter + 1}` : `Глава ${level.chapter + 1} · уровень ${level.k + 1} из 10`}</p>
+    <h2>${chapterIntro ? ch.name : `Уровень ${level.n}`}</h2>
     ${chapterIntro ? `<p>${ch.about}</p>` : ''}${how}
-    <div class="rule-box">${rule.text(level.target)}</div>
+    <div class="rule-box"><div class="target"><i>${OP[level.rule]}</i><b>${level.target}</b></div><span>${rule.text(level.target)}</span></div>
     <ul>${goals}</ul>
-    <p>Ходов: <b>${level.moves}</b></p>
+    <p>Ходов на уровень: <b>${level.moves}</b></p>
     <div class="actions"><button class="btn" data-go>Начать</button></div>`;
 }
 
@@ -166,11 +200,14 @@ const goalIcon = g => g.kind === 'score' ? '<span class="gi score">★</span>'
 let lastGoals = '';
 function updateHud() {
   $('#moves').textContent = game.moves;
+  $('#moves-bar').style.strokeDashoffset = (125.7 * (1 - game.moves / level.moves)).toFixed(1);
   $('#moves-box').classList.toggle('low', game.moves <= 3 && !game.won());
-  $('#score').textContent = game.score;
+  const sc = $('#score');
+  if (sc.textContent !== String(game.score)) { sc.textContent = game.score; sc.classList.remove('up'); void sc.offsetWidth; sc.classList.add('up'); }
   $('#hint-n').textContent = hints;
   $('#hint').disabled = !hints;
-  $('#sound').textContent = save.sound ? 'Звук: вкл' : 'Звук: выкл';
+  $('#sound-i').textContent = save.sound ? '🔊' : '🔇';
+  $('#sound').setAttribute('aria-label', save.sound ? 'Выключить звук' : 'Включить звук');
   const list = game.goals();
   const sig = JSON.stringify(list);
   if (sig === lastGoals) return;
@@ -271,6 +308,7 @@ function pick(p) {
   if (sel.length && !near(sel[sel.length - 1], p)) return;
   sel.push(p);
   sfx.pick(sel.length);
+  vibrate(6);
   markSel();
 }
 function markSel() {
@@ -281,7 +319,8 @@ function markSel() {
   if (!sel.length) { run.textContent = ''; run.className = 'running'; }
   else {
     const v = game.running(sel), t = level.target, rule = level.rule;
-    run.textContent = rule === 'mult' ? `${v} (${v % t ? `ост. ${v % t}` : 'делится'})` : v;
+    if (rule === 'mult') run.innerHTML = `${v}<small>${v % t ? `ост. ${v % t}` : 'делится'}</small>`;
+    else run.textContent = v;
     const over = rule === 'sum' ? v > t : rule === 'prod' ? v > t || t % v : false;
     run.className = 'running' + (ok ? ' ok' : over ? ' over' : '');
   }
@@ -291,6 +330,7 @@ function markSel() {
 function drawPath() {
   const pts = sel.map(p => `${(p.c + .5) * CELL},${(p.r + .5) * CELL}`).join(' ');
   $('#path').setAttribute('points', pts);
+  $('#dots').innerHTML = sel.map(p => `<circle cx="${(p.c + .5) * CELL}" cy="${(p.r + .5) * CELL}" r="${CELL * .09}" />`).join('');
   $('#line').setAttribute('viewBox', `0 0 ${CELL * N} ${CELL * N}`);
 }
 function clearSel() {
@@ -337,14 +377,22 @@ function submit(path) {
   const gemIds = new Set(game.board.flat().filter(t => t?.t === 'gem').map(t => t.id));
   const stonesHp = new Map(game.board.flat().filter(t => t?.t === 'stone').map(t => [t.id, t.hp]));
   const last = path[path.length - 1];
+  const colors = path.map(p => getComputedStyle(elAt(p).firstChild).color);
   const ev = game.play(path);
+  path.forEach((p, i) => shards(p, colors[i], 6));
   busy = true;
   clearSel();
   // effects
   sfx.ok(ev.n);
   float(`+${ev.gained}${ev.x2 ? ' ×2' : ''}`, last);
   for (const b of ev.blasts) blast(b);
-  if (ev.blasts.length) { sfx.boom(); }
+  if (ev.blasts.length) {
+    sfx.boom(); vibrate([30, 30, 40]);
+    board.classList.remove('quake'); void board.offsetWidth; board.classList.add('quake');
+    for (const b of ev.blasts) for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) shards({ r: b.r + dr, c: b.c + dc }, '#ffb347', 3);
+  } else vibrate(15);
+  const words = ['', '', '', '', 'Хорошо!', 'Отлично!', 'Супер!', 'Невероятно!'];
+  if (ev.n >= 4 || ev.blasts.length) combo(ev.blasts.length > 1 ? 'Цепная реакция!' : ev.blasts.length ? 'Бабах!' : words[Math.min(ev.n, 7)]);
   render({ gone: gemIds });
   for (const [id, hp] of stonesHp) {
     const el = els.get(id), t = game.board.flat().find(x => x?.id === id);
@@ -366,6 +414,39 @@ function float(text, p) {
   d.className = 'float'; d.textContent = text;
   d.style.left = (p.c + .5) * CELL + 'px'; d.style.top = (p.r + .5) * CELL + 'px';
   $('#fx').append(d); setTimeout(() => d.remove(), 950);
+}
+function shards(p, color, n) {
+  if (p.r < 0 || p.c < 0 || p.r >= N || p.c >= N) return;
+  for (let i = 0; i < n; i++) {
+    const d = document.createElement('i'), a = Math.random() * Math.PI * 2, dist = CELL * (.5 + Math.random() * .9);
+    d.className = 'shard';
+    d.style.background = color;
+    d.style.left = (p.c + .5) * CELL + 'px'; d.style.top = (p.r + .5) * CELL + 'px';
+    d.style.setProperty('--dx', Math.cos(a) * dist + 'px'); d.style.setProperty('--dy', Math.sin(a) * dist + 'px');
+    d.style.setProperty('--rot', (Math.random() * 540 - 270) + 'deg');
+    $('#fx').append(d); setTimeout(() => d.remove(), 720);
+  }
+}
+function combo(text) {
+  const box = $('#combo');
+  box.innerHTML = `<span>${text}</span>`;
+  clearTimeout(combo.t); combo.t = setTimeout(() => { box.innerHTML = ''; }, 1000);
+}
+function confetti() {
+  const box = $('#confetti'), cols = ['#ff6b4a', '#ffd166', '#3ddc97', '#6ccff6', '#c86bff', '#fff'];
+  box.innerHTML = '';
+  for (let i = 0; i < 90; i++) {
+    const d = document.createElement('i');
+    d.style.left = Math.random() * 100 + '%';
+    d.style.background = cols[i % cols.length];
+    d.style.setProperty('--dx', (Math.random() * 200 - 100) + 'px');
+    d.style.setProperty('--rot', (Math.random() * 1080 - 540) + 'deg');
+    d.style.animationDuration = 1.8 + Math.random() * 1.8 + 's';
+    d.style.animationDelay = Math.random() * .5 + 's';
+    if (i % 3 === 0) d.style.borderRadius = '50%';
+    box.append(d);
+  }
+  setTimeout(() => { box.innerHTML = ''; }, 4500);
 }
 function blast(p) {
   const d = document.createElement('div');
@@ -402,11 +483,13 @@ function win() {
   sfx.win();
   const last = n === 60;
   const chapterDone = level.k === 9 && first;
+  confetti();
+  const titles = ['Пройдено!', 'Хорошо!', 'Отлично!', 'Великолепно!'];
   openCard(`<p class="kicker">Уровень ${n}</p>
-    <h2>${last ? 'Игра пройдена!' : chapterDone ? `Глава «${CHAPTERS[level.chapter].name}» пройдена!` : 'Отлично!'}</h2>
-    <div class="big-stars">${'<i>★</i>'.repeat(s)}${'★'.repeat(3 - s)}</div>
-    <p>Очки: <b>${game.score}</b> · ходов осталось: <b>${game.moves}</b>${save.best[n] > game.score ? `<br>Рекорд: ${save.best[n]}` : ''}</p>
-    ${s < 3 ? '<p>Три звезды — если останется хотя бы 30% ходов.</p>' : ''}
+    <h2>${last ? 'Игра пройдена!' : chapterDone ? `Глава «${CHAPTERS[level.chapter].name}» пройдена!` : titles[s]}</h2>
+    <div class="big-stars">${[1, 2, 3].map(i => `<span class="${i <= s ? 'on' : ''}">★</span>`).join('')}</div>
+    <div class="stats"><div><small>Очки</small><b>${game.score}</b></div><div><small>Ходов осталось</small><b>${game.moves}</b></div><div><small>Рекорд</small><b>${save.best[n]}</b></div></div>
+    ${s < 3 ? '<p class="tip">Три звезды — если останется хотя бы 30% ходов.</p>' : ''}
     <div class="actions">
       ${last ? '' : '<button class="btn" data-next>Дальше →</button>'}
       <button class="btn ghost" data-again>Ещё раз</button>
@@ -419,11 +502,12 @@ function win() {
 }
 function lose() {
   sfx.lose();
-  const list = game.goals().map(g => `<li class="${g.done ? 'done' : ''}">${g.done ? '✓ ' : ''}${goalText(g, true).replace(/\s\(\d+\)$/, '')}${!g.done ? ` — ${g.left !== undefined ? `осталось ${g.left}` : `${g.have} из ${g.need}`}` : ''}</li>`).join('');
+  const list = game.goals().map(g => `<li class="${g.done ? 'done' : 'miss'}">${goalIcon(g)}<span>${goalText(g, true).replace(/\s\(\d+\)$/, '')}${g.done ? ' ✓' : ` — ${g.left !== undefined ? `осталось ${g.left}` : `${g.have} из ${g.need}`}`}</span></li>`).join('');
   openCard(`<p class="kicker">Уровень ${level.n}</p>
     <h2>Ходы закончились</h2>
+    <p>Совсем чуть-чуть не хватило — попробуйте ещё раз.</p>
     <ul>${list}</ul>
-    <p>Совет: длинные цепочки дают бомбы, а бомбы расчищают углы.</p>
+    <p class="tip">Совет: длинные цепочки дают бомбы, а бомбы расчищают углы.</p>
     <div class="actions">
       <button class="btn" data-again>Ещё раз</button>
       <button class="btn ghost" data-map>К уровням</button>
