@@ -1,0 +1,386 @@
+// Game rules of «Сумма», without any drawing: the page (ui.js) and the level-balancing bot (tools/balance.mjs) share it.
+
+export const N = 7;                                   // the board is N×N
+
+// ---------- seeded random numbers, so a level always has the same layout ----------
+export function rng(seed) {
+  let s = seed >>> 0;
+  return () => {
+    s = (s + 0x6D2B79F5) >>> 0;
+    let t = Math.imul(s ^ (s >>> 15), 1 | s);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// ---------- the three rules a chain can follow ----------
+export const RULES = {
+  sum: { name: 'Сумма', short: t => `= ${t}`, text: t => `Сумма цепочки должна быть ровно ${t}`, min: 2 },
+  prod: { name: 'Произведение', short: t => `× = ${t}`, text: t => `Цифры цепочки перемножаются — должно получиться ровно ${t}`, min: 2 },
+  mult: { name: 'Кратность', short: t => `÷ ${t}`, text: t => `Сумма цепочки из 3+ плиток должна делиться на ${t}`, min: 3 },
+};
+
+// ---------- level list: 6 chapters × 10 levels ----------
+export const CHAPTERS = [
+  { name: 'Сумма', about: 'Соединяйте соседние плитки, в том числе по диагонали, чтобы сумма цифр была ровно равна цели.' },
+  { name: 'Лёд', about: 'Под некоторыми плитками лёд. Он трескается, когда плитка над ним уходит в цепочке. Толстый лёд нужно разбить дважды.' },
+  { name: 'Камни', about: 'Камни не двигаются и мешают плиткам падать. Камень трескается, когда цепочка проходит рядом с ним (сверху, снизу или сбоку).' },
+  { name: 'Произведение', about: 'Новое правило: цифры цепочки перемножаются. Например, 2 × 3 × 4 = 24.' },
+  { name: 'Кристаллы', about: 'Кристаллы нельзя брать в цепочку. Убирайте плитки под ними: кристалл засчитывается, когда опустится на самое дно или на камень.' },
+  { name: 'Кратность', about: 'Сумма цепочки из трёх и более плиток должна делиться на число цели. Здесь собраны все механики сразу.' },
+];
+
+const ICE = [                                         // from easy (middle of the board) to hard (bottom rows, borders)
+  (r, c) => r >= 2 && r <= 4 && c >= 2 && c <= 4,
+  (r, c) => r === c || r + c === N - 1,
+  (r, c) => r >= 1 && r <= 5 && c >= 1 && c <= 5 && (r === 1 || r === 5 || c === 1 || c === 5),
+  (r, c) => (r + c) % 2 === 0 && r >= 3,
+  (r) => r >= N - 2,
+  (r, c) => (r >= 4 && (c <= 1 || c >= 5)) || (r === 6),
+  (r) => r >= N - 3,
+  (r, c) => r === N - 1 || c === 0 || c === N - 1,
+];
+const STONES = [
+  (r, c) => r === 3 && (c === 1 || c === 5),
+  (r, c) => (r === 2 || r === 4) && (c === 2 || c === 4),
+  (r, c) => r === 3 && c >= 2 && c <= 4,
+  (r, c) => (r === 2 || r === 5) && (c === 1 || c === 5),
+  (r, c) => c === 3 && r >= 2 && r <= 4,
+  (r, c) => r === 4 && c !== 3,
+  (r, c) => (r === 2 && c <= 2) || (r === 4 && c >= 4),
+  (r, c) => (r + c === 6 && r >= 2 && r <= 4) || (r === c && r === 3),
+];
+const PROD_TARGETS = [12, 18, 24, 20, 30, 36, 28, 48, 40, 72];
+const MULT_TARGETS = [5, 6, 7, 8, 9, 7, 10, 11, 9, 12];
+
+// moves the bot needs per level, found by tools/balance.mjs (it plays every level many times).
+// The bot sees every chain at once, a person does not, so players get a quarter more (see HUMAN).
+export const MOVES = [
+  5, 16, 6, 7, 10, 19, 7, 11, 18, 8,
+  6, 9, 9, 8, 7, 8, 10, 11, 6, 9,
+  4, 4, 4, 6, 5, 11, 11, 8, 8, 7,
+  6, 8, 8, 5, 8, 8, 9, 5, 6, 6,
+  10, 9, 8, 7, 9, 12, 8, 12, 10, 13,
+  7, 6, 5, 7, 8, 12, 17, 6, 14, 10,
+];
+
+export const HUMAN = m => Math.ceil(m * 1.25) + 1;
+
+export function buildLevels(moves = MOVES) {
+  const out = [];
+  for (let i = 0; i < 60; i++) {
+    const ch = Math.floor(i / 10), k = i % 10, R = rng(1000 + i * 7919);
+    const L = { n: i + 1, chapter: ch, k, rule: 'sum', target: 10, moves: HUMAN(moves[i]), goals: {}, ice: null, stones: null };
+    const grid = f => Array.from({ length: N }, (_, r) => Array.from({ length: N }, (_, c) => f(r, c)));
+    const digit = () => 2 + Math.floor(R() * 4);         // 2…5: small digits fit into many chains
+
+    if (ch === 0) {
+      L.target = 10 + Math.floor(k / 2);
+      if (k % 3 === 0) L.goals.score = 1400 + k * 260;
+      else if (k % 3 === 1) L.goals.digit = { v: digit(), count: 10 + k };
+      else { L.goals.score = 1000 + k * 180; L.goals.digit = { v: digit(), count: 8 + k }; }
+    } else if (ch === 1) {
+      L.target = 11 + Math.floor(k * .6);
+      const p = ICE[k % ICE.length], thick = k >= 5;   // thick ice never on the edges: chains rarely reach them
+      L.ice = grid((r, c) => p(r, c) ? (thick && (r + c) % 3 === 0 && r % 6 && c % 6 ? 2 : 1) : 0);
+      L.goals.ice = true;
+      if (k >= 7) L.goals.digit = { v: digit(), count: 6 + (k - 7) };
+    } else if (ch === 2) {
+      L.target = 12 + Math.floor(k * .6);
+      const p = STONES[k % STONES.length];
+      L.stones = grid((r, c) => p(r, c) ? (k >= 4 && (r + c) % 2 === 0 ? 2 : 1) : 0);   // thick stones from level 25
+      L.goals.stones = true;
+      L.goals.score = 900 + k * 160;
+      if (k >= 5) { L.ice = grid((r, c) => (!p(r, c) && ICE[(k + 3) % ICE.length](r, c)) ? 1 : 0); L.goals.ice = true; }
+    } else if (ch === 3) {
+      L.rule = 'prod';
+      L.target = PROD_TARGETS[k];
+      if (k < 3) L.goals.score = 1500 + k * 400;
+      else if (k < 6) { L.ice = grid((r, c) => ICE[k - 3](r, c) ? 1 : 0); L.goals.ice = true; }
+      else {
+        const p = STONES[k % STONES.length];
+        L.stones = grid((r, c) => p(r, c) ? 1 : 0); L.goals.stones = true;
+        L.goals.score = 1200 + k * 150;
+      }
+    } else if (ch === 4) {
+      L.rule = k % 2 ? 'prod' : 'sum';
+      L.target = L.rule === 'sum' ? 12 + Math.floor(k / 2) : [24, 36, 12, 48, 72][k >> 1];
+      L.goals.gems = 2 + Math.floor(k / 4);
+      if (k >= 4) { const p = STONES[k % STONES.length]; L.stones = grid((r, c) => p(r, c) ? 1 : 0); L.goals.stones = true; }
+      if (k >= 7) { L.ice = grid((r, c) => (!L.stones?.[r][c] && ICE[k % ICE.length](r, c)) ? 1 : 0); L.goals.ice = true; }
+    } else {
+      L.rule = 'mult';
+      L.target = MULT_TARGETS[k];
+      L.ice = grid((r, c) => ICE[(k + 1) % ICE.length](r, c) ? 1 + (k >= 5 && (r * c) % 2 === 0 ? 1 : 0) : 0);
+      L.goals.ice = true;
+      if (k % 2 === 1 || k >= 6) { const p = STONES[(k + 2) % STONES.length]; L.stones = grid((r, c) => p(r, c) ? (k >= 6 ? 2 : 1) : 0); L.goals.stones = true; if (L.ice) L.ice = L.ice.map((row, r) => row.map((x, c) => L.stones[r][c] ? 0 : x)); }
+      if (k >= 3) L.goals.gems = 1 + Math.floor(k / 4);
+    }
+    out.push(L);
+  }
+  return out;
+}
+export const LEVELS = buildLevels();
+
+// ---------- one game of one level ----------
+const WEIGHTS = {
+  sum: [0, 14, 14, 13, 12, 11, 10, 9, 9, 8],
+  prod: [0, 8, 15, 15, 13, 9, 12, 6, 9, 8],
+  mult: [0, 12, 12, 12, 12, 11, 11, 10, 10, 10],
+};
+const key = (r, c) => r * N + c;
+const near8 = (a, b) => Math.abs(a.r - b.r) <= 1 && Math.abs(a.c - b.c) <= 1 && (a.r !== b.r || a.c !== b.c);
+
+export class Game {
+  constructor(level, seed = (Math.random() * 1e9) | 0) {
+    this.L = level;
+    this.rand = rng(seed);
+    this.nextId = 1;
+    this.moves = level.moves;
+    this.score = 0;
+    this.digits = 0;                                  // cleared tiles with the goal digit
+    this.gems = 0;                                    // gems that reached the bottom
+    this.ice = Array.from({ length: N }, (_, r) => Array.from({ length: N }, (_, c) => level.ice?.[r][c] || 0));
+    this.board = Array.from({ length: N }, (_, r) => Array.from({ length: N }, (_, c) => {
+      const hp = level.stones?.[r][c];
+      return hp ? this.make({ t: 'stone', hp }) : this.num();
+    }));
+    if (level.goals.gems) {                           // a couple of gems in the top rows to start with
+      for (let i = 0; i < Math.min(2, level.goals.gems); i++) {
+        for (let tries = 0; tries < 20; tries++) {
+          const r = Math.floor(this.rand() * 2), c = Math.floor(this.rand() * N);
+          if (this.board[r][c].t === 'num') { this.board[r][c] = this.make({ t: 'gem' }); break; }
+        }
+      }
+    }
+    this.ensureMove();
+  }
+
+  make(tile) { tile.id = this.nextId++; return tile; }
+  num() {
+    let w = WEIGHTS[this.L.rule];
+    if (this.L.rule === 'prod') w = w.map((x, v) => this.L.target % v ? x * .15 : x);   // digits that can never fit are rare
+    if (this.board) {                                 // digits the board already has too many of come less often
+      const have = Array(10).fill(0); let all = 0;
+      for (const row of this.board) for (const t of row) if (t?.t === 'num') { have[t.v]++; all++; }
+      const base = w.reduce((a, b) => a + b, 0);
+      w = w.map((x, v) => x ? x / (0.5 + have[v] / Math.max(1, all * x / base)) : 0);
+    }
+    const total = w.reduce((a, b) => a + b, 0);
+    let x = this.rand() * total, v = 1;
+    for (; v <= 9; v++) { x -= w[v]; if (x < 0) break; }
+    return this.make({ t: 'num', v: Math.min(v, 9), x2: this.rand() < .035 });
+  }
+  spawn() {                                           // a new tile falling in from above
+    const g = this.L.goals.gems;
+    if (g) {
+      const onBoard = this.board.flat().filter(t => t?.t === 'gem').length;
+      if (onBoard < 2 && onBoard + this.gems < g && this.rand() < .18) return this.make({ t: 'gem' });
+    }
+    return this.num();
+  }
+
+  // ---------- goals ----------
+  iceLeft() { return this.ice.flat().filter(x => x > 0).length; }
+  stonesLeft() { return this.board.flat().filter(t => t?.t === 'stone').length; }
+  goals() {
+    const g = this.L.goals, list = [];
+    if (g.score) list.push({ kind: 'score', have: this.score, need: g.score });
+    if (g.digit) list.push({ kind: 'digit', v: g.digit.v, have: this.digits, need: g.digit.count });
+    if (g.ice) list.push({ kind: 'ice', left: this.iceLeft() });
+    if (g.stones) list.push({ kind: 'stones', left: this.stonesLeft() });
+    if (g.gems) list.push({ kind: 'gems', have: this.gems, need: g.gems });
+    return list.map(x => ({ ...x, done: x.left !== undefined ? x.left === 0 : x.have >= x.need }));
+  }
+  won() { return this.goals().every(g => g.done); }
+  lost() { return !this.won() && this.moves <= 0; }
+  stars() {
+    const part = this.moves / this.L.moves;
+    return part >= .3 ? 3 : part >= .12 ? 2 : 1;
+  }
+
+  // ---------- checking a chain ----------
+  ruleOk(vals) {
+    const t = this.L.target, rule = this.L.rule;
+    if (vals.length < RULES[rule].min) return false;
+    if (rule === 'sum') return vals.reduce((a, b) => a + b, 0) === t;
+    if (rule === 'prod') return vals.reduce((a, b) => a * b, 1) === t;
+    return vals.reduce((a, b) => a + b, 0) % t === 0;
+  }
+  valid(path) {
+    const seen = new Set();
+    for (let i = 0; i < path.length; i++) {
+      const p = path[i], tile = this.board[p.r]?.[p.c];
+      if (!tile || tile.t !== 'num' || seen.has(key(p.r, p.c))) return false;
+      if (i && !near8(path[i - 1], p)) return false;
+      seen.add(key(p.r, p.c));
+    }
+    return this.ruleOk(path.map(p => this.board[p.r][p.c].v));
+  }
+  // value shown while the player draws: running sum or product
+  running(path) {
+    const vals = path.map(p => this.board[p.r][p.c].v);
+    return this.L.rule === 'prod' ? vals.reduce((a, b) => a * b, 1) : vals.reduce((a, b) => a + b, 0);
+  }
+
+  // all (or up to `limit`) valid chains of up to maxLen tiles; `from` keeps only chains that start in that cell
+  paths(limit = 1, maxLen = 7, perStart = Infinity, from = null) {
+    const out = [], seen = new Set(), t = this.L.target, rule = this.L.rule, min = RULES[rule].min;
+    if (rule === 'mult') maxLen = Math.min(maxLen, 5);
+    let mine = 0;
+    const full = () => out.length >= limit || mine >= perStart;
+    const dfs = (r, c, acc, agg) => {
+      if (full()) return;
+      if (acc.length >= min) {
+        const ok = rule === 'sum' ? agg === t : rule === 'prod' ? agg === t : agg % t === 0;
+        if (ok) { out.push(acc.slice()); mine++; }
+      }
+      if (acc.length >= maxLen) return;
+      if (rule === 'sum' && agg >= t) return;          // numbers are positive, the sum only grows
+      if (rule === 'prod' && (agg > t || t % agg)) return;
+      for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
+        const nr = r + dr, nc = c + dc;
+        if (!(dr || dc) || nr < 0 || nc < 0 || nr >= N || nc >= N) continue;
+        const tile = this.board[nr][nc], k = key(nr, nc);
+        if (tile?.t !== 'num' || seen.has(k)) continue;
+        seen.add(k); acc.push({ r: nr, c: nc });
+        dfs(nr, nc, acc, rule === 'prod' ? agg * tile.v : agg + tile.v);
+        acc.pop(); seen.delete(k);
+        if (full()) return;
+      }
+    };
+    for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+      const tile = this.board[r][c];
+      if (tile?.t !== 'num' || (from && (from.r !== r || from.c !== c))) continue;
+      seen.add(key(r, c)); mine = 0;
+      dfs(r, c, [{ r, c }], tile.v);
+      seen.delete(key(r, c));
+      if (out.length >= limit) return out;
+    }
+    return out;
+  }
+  ensureMove() {
+    let n = 0;
+    while (!this.paths(1).length && n++ < 200) {
+      for (const row of this.board) for (const t of row) if (t?.t === 'num') { t.v = this.num().v; this.nextId--; }
+    }
+    return n > 0;                                     // true if the board had to be reshuffled
+  }
+
+  // cells the goals need cleared: ice, and the cell right under each gem
+  goalCells() {
+    const out = [];
+    for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+      if (this.board[r][c]?.t !== 'num') continue;
+      if (this.ice[r][c] > 0 || this.board[r - 1]?.[c]?.t === 'gem') out.push({ r, c });
+    }
+    return out;
+  }
+  // a goal cell that has been stuck (no chain can start in it) for two moves in a row gets a digit that fits
+  rescue() {
+    const fixed = [], stuck = this.stuck || (this.stuck = new Map());
+    const cells = this.goalCells(), now = new Set(cells.map(p => key(p.r, p.c)));
+    for (const k of [...stuck.keys()]) if (!now.has(k)) stuck.delete(k);
+    for (const p of cells) {
+      const k = key(p.r, p.c), tile = this.board[p.r][p.c];
+      if (this.paths(1, 7, Infinity, p).length) { stuck.delete(k); continue; }
+      const n = (stuck.get(k) || 0) + 1;
+      stuck.set(k, n);
+      if (n < 2) continue;
+      const old = tile.v, order = [1, 2, 3, 4, 5, 6, 7, 8, 9].sort(() => this.rand() - .5);
+      for (const v of order) {
+        tile.v = v;
+        if (this.paths(1, 7, Infinity, p).length) break;
+      }
+      if (!this.paths(1, 7, Infinity, p).length) tile.v = old;
+      else { stuck.delete(k); if (tile.v !== old) fixed.push({ ...p }); }
+    }
+    return fixed;
+  }
+
+  // ---------- playing a chain ----------
+  play(path) {
+    if (!this.valid(path) || this.moves <= 0 || this.won()) return null;
+    const ev = { n: path.length, blasts: [], bomb: null, shuffled: false };
+    const kill = new Map();                           // key → cell
+    path.forEach(p => kill.set(key(p.r, p.c), p));
+    // bombs in the chain blow up the 3×3 around them (and set off other bombs)
+    const queue = path.filter(p => this.board[p.r][p.c].bomb);
+    const blasted = new Set();
+    while (queue.length) {
+      const b = queue.shift();
+      if (blasted.has(key(b.r, b.c))) continue;
+      blasted.add(key(b.r, b.c)); ev.blasts.push(b);
+      for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
+        const r = b.r + dr, c = b.c + dc, tile = this.board[r]?.[c];
+        if (!tile) continue;
+        if (tile.t === 'num') { kill.set(key(r, c), { r, c }); if (tile.bomb) queue.push({ r, c }); }
+        if (tile.t === 'stone') tile.hp = 0;           // a blast breaks a stone at once
+      }
+    }
+    // stones next to the chain (up, down, left, right) crack
+    const hit = new Set();
+    for (const p of kill.values()) {
+      for (const [dr, dc] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const r = p.r + dr, c = p.c + dc, tile = this.board[r]?.[c];
+        if (tile?.t === 'stone' && !hit.has(tile.id)) { hit.add(tile.id); tile.hp -= 1; }
+      }
+    }
+    // score
+    const x2 = path.some(p => this.board[p.r][p.c].x2);
+    let gained = path.length * path.length * 10 + (kill.size - path.length) * 15;
+    if (x2) gained *= 2;
+    this.score += gained;
+    ev.gained = gained; ev.x2 = x2;
+    // clear tiles, crack ice
+    for (const p of kill.values()) {
+      const tile = this.board[p.r][p.c];
+      if (this.L.goals.digit && tile.v === this.L.goals.digit.v) this.digits += 1;
+      if (this.ice[p.r][p.c] > 0) this.ice[p.r][p.c] -= 1;
+      this.board[p.r][p.c] = null;
+    }
+    for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+      const t = this.board[r][c];
+      if (t?.t === 'stone' && t.hp <= 0) this.board[r][c] = null;
+    }
+    // a long chain leaves a bomb where it ended
+    const bombLen = this.L.rule === 'prod' ? 4 : 5;
+    if (path.length >= bombLen) {
+      const last = path[path.length - 1], b = this.num();
+      b.bomb = true; b.x2 = false;
+      this.board[last.r][last.c] = b;
+      ev.bomb = last;
+    }
+    this.fall();
+    this.moves -= 1;
+    if (!this.won() && this.moves > 0) { ev.rescued = this.rescue(); ev.shuffled = this.ensureMove(); }
+    return ev;
+  }
+
+  // tiles fall inside each stretch of a column between stones; new tiles fill the gaps from above
+  fall() {
+    for (;;) {
+      for (let c = 0; c < N; c++) {
+        let bottom = N - 1;
+        while (bottom >= 0) {
+          let top = bottom;
+          while (top >= 0 && this.board[top][c]?.t !== 'stone') top--;
+          // the stretch is rows top+1 … bottom
+          const movable = [];
+          for (let r = bottom; r > top; r--) if (this.board[r][c]) movable.push(this.board[r][c]);
+          let r = bottom;
+          for (const t of movable) this.board[r--][c] = t;
+          let born = 0;
+          for (; r > top; r--) { const t = this.spawn(); t.from = ++born; this.board[r][c] = t; }
+          bottom = top - 1;
+        }
+      }
+      // gems on the bottom row, or resting on a stone, are collected
+      let got = 0;
+      for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+        if (this.board[r][c]?.t === 'gem' && (r === N - 1 || this.board[r + 1][c]?.t === 'stone')) { this.board[r][c] = null; this.gems += 1; got++; }
+      }
+      if (!got) break;
+    }
+  }
+}

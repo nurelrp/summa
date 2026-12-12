@@ -1,0 +1,10 @@
+{
+  "name": "summa",
+  "private": true,
+  "type": "module",
+  "description": "«Сумма» — puzzle game: connect neighbouring tiles so the chain meets the level's rule.",
+  "scripts": {
+    "balance": "node tools/balance.mjs",
+    "check": "node tools/balance.mjs check"
+  }
+}
