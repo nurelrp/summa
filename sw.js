@@ -1,5 +1,5 @@
 // Offline support: the game's files come from the network when it is there (so updates arrive at once) and from the cache without it.
-const CACHE = 'summa-v5';
+const CACHE = 'summa-v6';
 const FILES = ['./', 'index.html', 'style.css', 'ui.js', 'i18n.js', 'logic.js', 'tools/bot.mjs', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-180.png', 'fonts/nunito-cyrillic.woff2', 'fonts/nunito-latin.woff2', 'privacy.html'];
 
 self.addEventListener('install', e => {
@@ -14,6 +14,7 @@ self.addEventListener('fetch', e => {
   const url = new URL(req.url);
   const ours = url.origin === location.origin, font = /fonts\.(googleapis|gstatic)\.com$/.test(url.hostname);
   if (!ours && !font) return;
+  if (url.pathname.startsWith('/_vercel/')) return;  // visit statistics: straight to the network, never cached
   e.respondWith(caches.open(CACHE).then(async c => {
     if (font) {                                        // fonts never change: cache first
       const hit = await c.match(req);
