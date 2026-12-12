@@ -1,5 +1,5 @@
 // Game rules of «Сумма», without any drawing. A faithful port of logic.js from the web version:
-// the same random numbers, the same 100 levels, the same mechanics.
+// the same random numbers, the same 110 levels, the same mechanics.
 
 const int N = 7; // the board is N×N
 
@@ -11,18 +11,22 @@ int _imul(int a, int b) {
   return ((al * bl) + ((((ah * bl) + (al * bh)) & 0xffff) << 16)) & 0xffffffff;
 }
 
-double Function() rng(int seed) {
-  var s = seed & 0xffffffff;
-  return () {
+// callable like a function: rand(); its state is saved and restored by undo
+class Rng {
+  int s;
+  Rng(int seed) : s = seed & 0xffffffff;
+  double call() {
     s = (s + 0x6D2B79F5) & 0xffffffff;
     var t = _imul(s ^ (s >> 15), 1 | s);
     t = ((t + _imul(t ^ (t >> 7), 61 | t)) & 0xffffffff) ^ t;
     return ((t ^ (t >> 14)) & 0xffffffff) / 4294967296;
-  };
+  }
 }
 
+Rng rng(int seed) => Rng(seed);
+
 // ---------- the rules a chain can follow ----------
-enum Rule { sum, prod, mult, ladder }
+enum Rule { sum, prod, mult, ladder, alt }
 
 class RuleInfo {
   final String name, op;
@@ -36,7 +40,17 @@ final Map<Rule, RuleInfo> rules = {
   Rule.prod: RuleInfo('Произведение', '×', 2, (t) => 'Цифры цепочки перемножаются — должно получиться ровно $t', (t) => 'перемножьте цифры цепочки'),
   Rule.mult: RuleInfo('Кратность', '÷', 3, (t) => 'Сумма цепочки из 3+ плиток должна делиться на $t', (t) => 'сумма 3+ плиток без остатка'),
   Rule.ladder: RuleInfo('Лесенка', '↗', 3, (t) => 'Цифры идут подряд по одной: 3-4-5 или 8-7-6. Минимум $t плитки', (t) => 'цифры подряд, от $t плиток'),
+  Rule.alt: RuleInfo('Плюс-минус', '±', 3, (t) => 'Знаки чередуются: первая цифра плюс, вторая минус, третья плюс… Должно получиться ровно $t', (t) => 'плюс, минус, плюс… от 3 плиток'),
 };
+
+// the value of a chain under the alternating rule: 7 − 2 + 4 − 1 …
+int altSum(List<int> vals) {
+  var a = 0;
+  for (var i = 0; i < vals.length; i++) {
+    a += i.isOdd ? -vals[i] : vals[i];
+  }
+  return a;
+}
 
 String ruleTitle(Level l) => switch (l.rule) {
       Rule.mult => 'Кратно ${l.target}',
@@ -62,6 +76,7 @@ const chapters = [
   Chapter('Замки', 'Плитку под замком нельзя брать в цепочку. Замок открывается, когда цепочка проходит рядом с ним — сверху, снизу или сбоку. Откройте все замки.'),
   Chapter('Лесенка', 'Новое правило: цифры цепочки идут подряд по одной — вверх (2-3-4-5) или вниз (9-8-7). Сумма больше не важна, важна длина.'),
   Chapter('Часовые бомбы', 'На некоторых плитках тикает счётчик. Каждый ход он уменьшается. Уберите плитку в цепочке до нуля — иначе бомба взорвётся и уровень проигран.'),
+  Chapter('Плюс-минус', 'Новое правило: знаки в цепочке чередуются — первая цифра со знаком плюс, вторая с минусом, третья снова с плюсом. Например, 7 − 2 + 4 = 9. Минимум три плитки.'),
   Chapter('Финал', 'Все правила и все механики вместе: сумма, произведение, кратность и лесенка, лёд, камни, замки, бомбы и кристаллы. Самые сложные уровни игры.'),
 ];
 
@@ -109,6 +124,7 @@ const movesTable = [
   6, 7, 10, 11, 6, 13, 8, 10, 8, 8,
   5, 11, 10, 7, 12, 11, 20, 16, 21, 17,
   7, 5, 8, 7, 8, 13, 10, 12, 10, 12,
+  5, 6, 8, 6, 4, 9, 8, 6, 12, 9,
   10, 14, 11, 11, 9, 11, 9, 18, 6, 16,
 ];
 int human(int m) => (m * 1.25).ceil() + 1;
@@ -128,14 +144,16 @@ class Level {
   int target = 10, moves, timer = 0;
   final goals = Goals();
   Grid? ice, stones, locks;
-  bool marathon = false;
+  bool marathon = false, endless = false;
   Level(this.n, this.chapter, this.k, this.moves);
 }
 
 List<Level> buildLevels([List<int> moves = movesTable]) {
   final out = <Level>[];
-  for (var i = 0; i < 100; i++) {
-    final ch = i ~/ 10, k = i % 10, R = rng(1000 + i * 7919);
+  for (var i = 0; i < moves.length; i++) {
+    final ch = i ~/ 10, k = i % 10;
+    // the finale used to be levels 91–100: it keeps its seeds, so its boards did not change when chapter 10 was added
+    final R = rng(1000 + (ch == 10 ? i - 10 : ch == 9 ? i + 10 : i) * 7919);
     final L = Level(i + 1, ch, k, human(moves[i]));
     final g = L.goals;
     int digit() => 2 + (R() * 4).floor();
@@ -240,12 +258,36 @@ List<Level> buildLevels([List<int> moves = movesTable]) {
         g.locks = true;
       }
     } else if (ch == 9) {
+      // plus-minus: 7 − 2 + 4 …
+      L.rule = Rule.alt;
+      L.target = 4 + k ~/ 2;
+      if (k % 3 == 0) {
+        g.score = 1500 + k * 220;
+      } else if (k % 3 == 1) {
+        L.ice = _grid((r, c) => _ice[(k + 4) % _ice.length](r, c) ? 1 : 0);
+        g.ice = true;
+      } else {
+        g.digit = (v: 2 + (R() * 5).floor(), count: 10 + k ~/ 2);
+      }
+      if (k >= 4) {
+        final q = _stones[k % _stones.length];
+        L.stones = _grid((r, c) => q(r, c) ? 1 : 0);
+        g.stones = true;
+      }
+      if (k >= 7) {
+        final q = _locks[k % _locks.length];
+        L.locks = _grid((r, c) => q(r, c) && (L.stones?[r][c] ?? 0) == 0 ? 1 : 0);
+        g.locks = true;
+      }
+      if (L.stones != null && L.ice != null) L.ice = _grid((r, c) => L.stones![r][c] != 0 ? 0 : L.ice![r][c]);
+    } else if (ch == 10) {
       L.rule = const [Rule.sum, Rule.prod, Rule.mult, Rule.ladder][k % 4];
       L.target = switch (L.rule) {
         Rule.sum => 14 + k ~/ 3,
         Rule.prod => const [24, 36, 48][k % 3],
         Rule.mult => const [7, 9, 11][k % 3],
         Rule.ladder => 4,
+        Rule.alt => 6,
       };
       L.ice = _grid((r, c) => _ice[k % _ice.length](r, c) ? (r % 6 != 0 && c % 6 != 0 && (r + c) % 2 == 0 ? 2 : 1) : 0);
       g.ice = true;
@@ -300,6 +342,24 @@ class Tile {
   int v = 0, hp = 0, timer = 0, from = 0;
   bool x2 = false, bomb = false, lock = false;
   Tile(this.id, this.t);
+  Tile copy() => Tile(id, t)
+    ..v = v
+    ..hp = hp
+    ..timer = timer
+    ..from = from
+    ..x2 = x2
+    ..bomb = bomb
+    ..lock = lock;
+}
+
+// everything a move can change, including the random numbers: undo puts it back
+class Snapshot {
+  final int rand, nextId, moves, score, digits, gems, defused, chains, target;
+  final bool boom;
+  final Grid ice;
+  final List<List<Tile?>> board;
+  final Map<int, int> stuck;
+  Snapshot(this.rand, this.nextId, this.moves, this.score, this.digits, this.gems, this.defused, this.chains, this.target, this.boom, this.ice, this.board, this.stuck);
 }
 
 class P {
@@ -335,6 +395,7 @@ const _weights = {
   Rule.prod: [0, 8, 15, 15, 13, 9, 12, 6, 9, 8],
   Rule.mult: [0, 12, 12, 12, 12, 11, 11, 10, 10, 10],
   Rule.ladder: [0, 10, 11, 12, 12, 12, 12, 12, 11, 10],
+  Rule.alt: [0, 12, 12, 12, 11, 11, 11, 11, 10, 9],
 };
 bool _free(Tile? t) => t != null && t.t == Kind.num && !t.lock;
 int _key(int r, int c) => r * N + c;
@@ -342,8 +403,8 @@ bool _near8(P a, P b) => (a.r - b.r).abs() <= 1 && (a.c - b.c).abs() <= 1 && (a.
 
 class Game {
   final Level L;
-  final double Function() rand;
-  int nextId = 1, moves, score = 0, digits = 0, gems = 0, defused = 0;
+  final Rng rand;
+  int nextId = 1, moves, score = 0, digits = 0, gems = 0, defused = 0, chains = 0;
   bool boom = false;
   late Grid ice;
   late List<List<Tile?>> board;
@@ -456,7 +517,7 @@ class Game {
     return list;
   }
 
-  bool won() => !L.marathon && goals().every((g) => g.done);
+  bool won() => !L.marathon && goals().every((g) => g.done); // marathon and endless have no goals
   bool lost() => !won() && (moves <= 0 || boom);
   int stars() {
     final part = moves / L.moves;
@@ -481,6 +542,8 @@ class Game {
         return vals.fold(1, (a, b) => a * b) == t;
       case Rule.mult:
         return vals.fold(0, (a, b) => a + b) % t == 0;
+      case Rule.alt:
+        return altSum(vals) == t;
     }
   }
 
@@ -499,19 +562,20 @@ class Game {
   int running(List<P> path) {
     final vals = [for (final p in path) board[p.r][p.c]!.v];
     if (L.rule == Rule.ladder) return vals.length;
+    if (L.rule == Rule.alt) return altSum(vals);
     return L.rule == Rule.prod ? vals.fold(1, (a, b) => a * b) : vals.fold(0, (a, b) => a + b);
   }
 
   // all (or up to `limit`) valid chains of up to maxLen tiles; `from` keeps only chains that start in that cell
   List<List<P>> paths({int limit = 1, int maxLen = 7, int perStart = 1 << 30, P? from}) {
     final out = <List<P>>[], seen = <int>{}, t = L.target, rule = L.rule, min = minLen(L);
-    if (rule == Rule.mult && maxLen > 5) maxLen = 5;
+    if ((rule == Rule.mult || rule == Rule.alt) && maxLen > 5) maxLen = 5;
     var mine = 0;
     bool full() => out.length >= limit || mine >= perStart;
     void dfs(int r, int c, List<P> acc, int agg) {
       if (full()) return;
       if (acc.length >= min) {
-        final ok = switch (rule) { Rule.ladder => true, Rule.sum || Rule.prod => agg == t, Rule.mult => agg % t == 0 };
+        final ok = switch (rule) { Rule.ladder => true, Rule.sum || Rule.prod || Rule.alt => agg == t, Rule.mult => agg % t == 0 };
         if (ok) {
           out.add(List.of(acc));
           mine++;
@@ -536,7 +600,7 @@ class Game {
           }
           seen.add(k);
           acc.add(P(nr, nc));
-          dfs(nr, nc, acc, rule == Rule.prod ? agg * tile!.v : rule == Rule.ladder ? tile!.v : agg + tile!.v);
+          dfs(nr, nc, acc, rule == Rule.prod ? agg * tile!.v : rule == Rule.ladder ? tile!.v : rule == Rule.alt && acc.length.isEven ? agg - tile!.v : agg + tile!.v);
           acc.removeLast();
           seen.remove(k);
           if (full()) return;
@@ -601,7 +665,7 @@ class Game {
       final n = (_stuck[k] ?? 0) + 1;
       _stuck[k] = n;
       if (n < 2) continue;
-      final old = tile.v, order = _v8Shuffle([1, 2, 3, 4, 5, 6, 7, 8, 9], rand);
+      final old = tile.v, order = _v8Shuffle([1, 2, 3, 4, 5, 6, 7, 8, 9], rand.call);
       for (final v in order) {
         tile.v = v;
         if (paths(from: p).isNotEmpty) break;
@@ -688,9 +752,11 @@ class Game {
     }
     _tick(ev);
     fall();
-    moves--;
+    if (!L.endless) moves--;
+    chains++;
     if (L.marathon) {
-      L.target = 10 + (rand() * 7).floor();
+      // a new target after every chain; in endless mode it grows every 10 chains
+      L.target = 10 + (rand() * 7).floor() + (L.endless ? stage() - 1 : 0);
       ev.target = L.target;
     }
     if (!won() && boom) ev.boom = true;
@@ -699,6 +765,29 @@ class Game {
       ev.shuffled = ensureMove();
     }
     return ev;
+  }
+
+  int stage() => 1 + (chains ~/ 10).clamp(0, 12); // endless mode: 1, 2, 3 …
+
+  Snapshot snapshot() => Snapshot(rand.s, nextId, moves, score, digits, gems, defused, chains, L.target, boom, [for (final row in ice) List.of(row)],
+      [for (final row in board) [for (final t in row) t?.copy()]], Map.of(_stuck));
+
+  void restore(Snapshot x) {
+    rand.s = x.rand;
+    nextId = x.nextId;
+    moves = x.moves;
+    score = x.score;
+    digits = x.digits;
+    gems = x.gems;
+    defused = x.defused;
+    chains = x.chains;
+    boom = x.boom;
+    L.target = x.target;
+    ice = [for (final row in x.ice) List.of(row)];
+    board = [for (final row in x.board) [for (final t in row) t?.copy()]];
+    _stuck
+      ..clear()
+      ..addAll(x.stuck);
   }
 
   void _tick(PlayEvent ev) {

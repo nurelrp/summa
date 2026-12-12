@@ -5,8 +5,10 @@ import 'package:flutter/services.dart';
 import 'cards.dart';
 import 'game_screen.dart';
 import 'logic.dart';
+import 'progress.dart';
 import 'save.dart';
 import 'sound.dart';
+import 'strings.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -15,17 +17,51 @@ Future<void> main() async {
   await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
   await save.load();
   sfx.on = save.sound;
+  Sfx.vibrate = save.vibrate;
+  music.on = save.music;
   runApp(const SummaApp());
 }
 
-class SummaApp extends StatelessWidget {
+class SummaApp extends StatefulWidget {
   const SummaApp({super.key});
   @override
-  Widget build(BuildContext context) => MaterialApp(
-        title: 'Сумма',
-        debugShowCheckedModeBanner: false,
-        theme: ThemeData(fontFamily: 'Nunito', scaffoldBackgroundColor: baseTheme.bg, colorScheme: ColorScheme.fromSeed(seedColor: acc)),
-        home: const MenuScreen(),
+  State<SummaApp> createState() => _SummaAppState();
+}
+
+class _SummaAppState extends State<SummaApp> with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    music.sync();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  // the music stops while the app is in the background
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) => music.pause(state != AppLifecycleState.resumed);
+
+  // "auto" theme follows the system
+  @override
+  void didChangePlatformBrightness() => prefsTick.value++;
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder(
+        valueListenable: prefsTick,
+        builder: (_, _, _) => MaterialApp(
+          title: tr('Сумма', 'Summa'),
+          navigatorKey: navKey,
+          debugShowCheckedModeBanner: false,
+          theme: ThemeData(fontFamily: 'Nunito', scaffoldBackgroundColor: baseTheme.bg, colorScheme: ColorScheme.fromSeed(seedColor: acc, brightness: isDark ? Brightness.dark : Brightness.light)),
+          // the web may only start audio after a tap, so every tap gives the music a chance to start
+          builder: (_, child) => Listener(onPointerDown: (_) => music.sync(), child: PrefsScope(child: child!)),
+          home: const MenuScreen(),
+        ),
       );
 }
 
@@ -49,88 +85,163 @@ class _MenuScreenState extends State<MenuScreen> with SingleTickerProviderStateM
     if (mounted) setState(() {});
   }
 
+  Future<void> _settings() async {
+    final a = await showCard(context, baseTheme, const SettingsCard(-1));
+    if (a == 'rules' && mounted) await showCard(context, baseTheme, rulesCard(context, baseTheme, 0));
+    if (mounted) setState(() {});
+  }
+
   @override
   Widget build(BuildContext context) {
-    const th = baseTheme;
-    final total = save.totalStars, daily = save.daily[today()];
-    const letters = [('С', Color(0xFF1E9BE8), Color(0xFF1577B5)), ('у', Color(0xFF3DB33D), Color(0xFF2A8A2A)), ('м', gold, goldD), ('м', gemC, gemD), ('а', acc, accD)];
+    watchPrefs(context);
+    final th = baseTheme;
+    final total = save.totalStars, daily = save.daily[today()], streak = save.liveStreak;
+    final letters = isEn
+        ? [('S', const Color(0xFF1E9BE8), const Color(0xFF1577B5)), ('u', const Color(0xFF3DB33D), const Color(0xFF2A8A2A)), ('m', gold, goldD), ('m', gemC, gemD), ('a', acc, accD)]
+        : [('С', const Color(0xFF1E9BE8), const Color(0xFF1577B5)), ('у', const Color(0xFF3DB33D), const Color(0xFF2A8A2A)), ('м', gold, goldD), ('м', gemC, gemD), ('а', acc, accD)];
+    final dailySub = daily != null ? tr('${'★' * daily} решена', '${'★' * daily} solved') : tr('уровень ${dailyLevel().n}', 'level ${dailyLevel().n}');
     return Scaffold(
+      backgroundColor: th.bg,
       body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 420),
-              child: Column(children: [
-                AnimatedBuilder(
-                  animation: bob,
-                  builder: (_, _) => Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                    for (var i = 0; i < letters.length; i++)
-                      Transform.translate(
-                        offset: Offset(0, -7 * Curves.easeInOut.transform((((bob.value - i * .046) % 1) * 2 - 1).abs())),
-                        child: Container(
-                          width: 58,
-                          height: 64,
-                          margin: const EdgeInsets.symmetric(horizontal: 4),
-                          alignment: Alignment.center,
-                          decoration: chunky(letters[i].$2, letters[i].$3, radius: 16, depth: 6),
-                          child: Text(letters[i].$1, style: nunito(38, weight: 900, color: i == 2 ? const Color(0xFF5A3F00) : Colors.white, height: 1)),
+        child: Stack(children: [
+          Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 420),
+                child: Column(children: [
+                  const SizedBox(height: 44), // clear of the settings button when the menu scrolls
+                  AnimatedBuilder(
+                    animation: bob,
+                    builder: (_, _) => Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                      for (var i = 0; i < letters.length; i++)
+                        Transform.translate(
+                          offset: Offset(0, -7 * Curves.easeInOut.transform((((bob.value - i * .046) % 1) * 2 - 1).abs())),
+                          child: Container(
+                            width: 58,
+                            height: 64,
+                            margin: const EdgeInsets.symmetric(horizontal: 4),
+                            alignment: Alignment.center,
+                            decoration: chunky(letters[i].$2, letters[i].$3, radius: 16, depth: 6),
+                            child: Text(letters[i].$1, style: nunito(38, weight: 900, color: i == 2 ? const Color(0xFF5A3F00) : Colors.white, height: 1)),
+                          ),
                         ),
-                      ),
-                  ]),
-                ),
-                const SizedBox(height: 18),
-                Text('Головоломка, где цифры\nскладываются в цепочки', textAlign: TextAlign.center, style: nunito(18, weight: 700, color: th.muted, height: 1.45)),
-                const SizedBox(height: 24),
-                Wrap(alignment: WrapAlignment.center, spacing: 10, runSpacing: 10, children: [for (var i = 0; i < chapters.length; i++) ChapterIcon(i, 44)]),
-                const SizedBox(height: 28),
-                Chunky(
-                  onTap: () => total > 0 ? _open(const MapScreen()) : _open(GameScreen(n: save.nextLevel)),
-                  face: acc,
-                  edge: accD,
-                  radius: 18,
-                  depth: 6,
-                  padding: const EdgeInsets.symmetric(horizontal: 60, vertical: 18),
-                  child: Text(total > 0 ? 'ПРОДОЛЖИТЬ' : 'ИГРАТЬ', style: nunito(21, weight: 900, color: Colors.white, spacing: 1)),
-                ),
-                const SizedBox(height: 18),
-                Row(children: [
-                  Expanded(child: _mode('📅', 'Задача дня', daily != null ? '${'★' * daily} решена' : 'уровень ${dailyLevel().n}', daily != null, () => _open(const GameScreen(mode: Mode.daily)))),
-                  const SizedBox(width: 10),
-                  Expanded(child: _mode('∞', 'Марафон', save.marathon > 0 ? 'рекорд ${save.marathon}' : '30 ходов', false, () => _open(const GameScreen(mode: Mode.marathon)))),
-                ]),
-                const SizedBox(height: 18),
-                if (total > 0)
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
-                    decoration: BoxDecoration(color: th.card, borderRadius: BorderRadius.circular(99), border: Border.all(color: th.line, width: 2)),
-                    child: Text('★ $total из ${levels.length * 3}', style: nunito(16, weight: 900, color: const Color(0xFFC48A00))),
+                    ]),
                   ),
-                const SizedBox(height: 14),
-                Text('10 глав · 100 уровней · замки, лесенки, часовые бомбы', textAlign: TextAlign.center, style: nunito(14, weight: 600, color: th.muted)),
-              ]),
+                  const SizedBox(height: 18),
+                  Text(tr('Головоломка, где цифры\nскладываются в цепочки', 'A puzzle where digits\nadd up into chains'), textAlign: TextAlign.center, style: nunito(18, weight: 700, color: th.muted, height: 1.45)),
+                  const SizedBox(height: 22),
+                  Wrap(alignment: WrapAlignment.center, spacing: 9, runSpacing: 9, children: [for (var i = 0; i < chapters.length; i++) ChapterIcon(i, 40)]),
+                  const SizedBox(height: 26),
+                  Chunky(
+                    onTap: () => total > 0 ? _open(const MapScreen()) : _open(GameScreen(n: save.nextLevel)),
+                    face: acc,
+                    edge: accD,
+                    radius: 18,
+                    depth: 6,
+                    padding: const EdgeInsets.symmetric(horizontal: 60, vertical: 18),
+                    child: Text(total > 0 ? tr('ПРОДОЛЖИТЬ', 'CONTINUE') : tr('ИГРАТЬ', 'PLAY'), style: nunito(21, weight: 900, color: Colors.white, spacing: 1)),
+                  ),
+                  const SizedBox(height: 18),
+                  IntrinsicHeight(
+                    child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                      Expanded(
+                          child: _mode('📅', tr('Задача дня', 'Daily puzzle'), dailySub, daily != null, () => _open(const GameScreen(mode: Mode.daily)),
+                              extra: streak >= 2 ? tr('🔥 $streak дн. подряд', '🔥 $streak days in a row') : null)),
+                      const SizedBox(width: 10),
+                      Expanded(child: _mode('∞', tr('Марафон', 'Marathon'), save.marathon > 0 ? tr('рекорд ${save.marathon}', 'record ${save.marathon}') : tr('30 ходов', '30 moves'), false, () => _open(const GameScreen(mode: Mode.marathon)))),
+                      const SizedBox(width: 10),
+                      Expanded(child: _mode('🧘', tr('Бесконечная игра', 'Endless'), save.endless > 0 ? tr('рекорд ${save.endless}', 'record ${save.endless}') : tr('без лимита ходов', 'no move limit'), false, () => _open(const GameScreen(mode: Mode.endless)))),
+                    ]),
+                  ),
+                  const SizedBox(height: 12),
+                  Row(children: [
+                    Expanded(child: _wide('✅', tr('Задания на сегодня', 'Today\'s tasks'), '$tasksDone/3', tasksDone == 3, () async {
+                      await showCard(context, th, tasksCard(context, th));
+                      if (mounted) setState(() {});
+                    })),
+                    const SizedBox(width: 10),
+                    Expanded(child: _wide('🏆', tr('Достижения', 'Achievements'), '${save.ach.length}/${achList.length}', false, () => showCard(context, th, achievementsCard(context, th)))),
+                  ]),
+                  const SizedBox(height: 10),
+                  _wide('🏅', tr('Рекорды', 'Leaderboard'), tr('Задача дня, марафон, бесконечная', 'Daily, marathon, endless'), false, () => showCard(context, th, LeaderboardCard(th: th))),
+                  const SizedBox(height: 18),
+                  if (total > 0)
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
+                      decoration: BoxDecoration(color: th.card, borderRadius: BorderRadius.circular(99), border: Border.all(color: th.line, width: 2)),
+                      child: Text(tr('★ $total из ${levels.length * 3}', '★ $total of ${levels.length * 3}'), style: nunito(16, weight: 900, color: starInk(th))),
+                    ),
+                  const SizedBox(height: 14),
+                  Text(tr('11 глав · 110 уровней · замки, лесенки, часовые бомбы', '11 chapters · 110 levels · locks, ladders, time bombs'), textAlign: TextAlign.center, style: nunito(14, weight: 600, color: th.muted)),
+                ]),
+              ),
             ),
           ),
-        ),
+          Positioned(
+            top: 10,
+            right: 14,
+            child: Chunky(
+              onTap: _settings,
+              face: th.card,
+              edge: th.line,
+              radius: 14,
+              depth: 3,
+              padding: const EdgeInsets.all(10),
+              border: Border.all(color: th.line, width: 2),
+              child: Icon(Icons.settings_rounded, color: th.ink, size: 22),
+            ),
+          ),
+        ]),
       ),
     );
   }
 
-  Widget _mode(String icon, String title, String sub, bool done, VoidCallback onTap) => Chunky(
-        onTap: onTap,
-        face: Colors.white,
-        edge: done ? const Color(0xFFB9EAD0) : baseTheme.line,
-        radius: 18,
-        depth: 5,
-        border: Border.all(color: done ? ok : baseTheme.line, width: 2),
-        padding: const EdgeInsets.fromLTRB(8, 12, 8, 10),
-        child: Column(children: [
-          Container(width: 38, height: 38, alignment: Alignment.center, decoration: BoxDecoration(color: baseTheme.bg, borderRadius: BorderRadius.circular(12)), child: Text(icon, style: nunito(20, weight: 900, color: baseTheme.ink))),
-          const SizedBox(height: 4),
-          Text(title, style: nunito(16, weight: 900, color: baseTheme.ink)),
-          Text(sub, style: nunito(12.5, weight: 800, color: done ? ok : baseTheme.muted)),
-        ]),
-      );
+  Widget _mode(String icon, String title, String sub, bool done, VoidCallback onTap, {String? extra}) {
+    final th = baseTheme;
+    return Chunky(
+      onTap: onTap,
+      face: th.card,
+      edge: done ? (th.dark ? okD : const Color(0xFFB9EAD0)) : th.line,
+      radius: 18,
+      depth: 5,
+      border: Border.all(color: done ? ok : th.line, width: 2),
+      padding: const EdgeInsets.fromLTRB(6, 12, 6, 10),
+      child: Column(children: [
+        Container(width: 38, height: 38, alignment: Alignment.center, decoration: BoxDecoration(color: th.bg, borderRadius: BorderRadius.circular(12)), child: Text(icon, style: nunito(20, weight: 900, color: th.ink))),
+        const SizedBox(height: 4),
+        // one word per line where needed, shrunk rather than broken mid-word
+        FittedBox(fit: BoxFit.scaleDown, child: Text(title.replaceFirst(' ', '\n'), textAlign: TextAlign.center, style: nunito(14.5, weight: 900, color: th.ink, height: 1.15))),
+        const Spacer(),
+        const SizedBox(height: 2),
+        Text(sub, textAlign: TextAlign.center, style: nunito(12, weight: 800, color: done ? (th.dark ? const Color(0xFF7BE3A8) : okD) : th.muted, height: 1.2)),
+        if (extra != null) Text(extra, textAlign: TextAlign.center, style: nunito(11.5, weight: 900, color: th.dark ? const Color(0xFFFFA36B) : const Color(0xFFD9530F), height: 1.25)),
+      ]),
+    );
+  }
+
+  Widget _wide(String icon, String title, String value, bool done, VoidCallback onTap) {
+    final th = baseTheme;
+    return Chunky(
+      onTap: onTap,
+      face: th.card,
+      edge: done ? (th.dark ? okD : const Color(0xFFB9EAD0)) : th.line,
+      radius: 16,
+      depth: 4,
+      border: Border.all(color: done ? ok : th.line, width: 2),
+      padding: const EdgeInsets.fromLTRB(10, 9, 10, 9),
+      child: Row(children: [
+        Text(icon, style: const TextStyle(fontSize: 22)),
+        const SizedBox(width: 9),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(title, maxLines: 1, style: nunito(14, weight: 900, color: th.ink, height: 1.2))),
+            Text(value, style: nunito(13, weight: 900, color: done ? (th.dark ? const Color(0xFF7BE3A8) : okD) : th.muted, height: 1.2)),
+          ]),
+        ),
+      ]),
+    );
+  }
 }
 
 // ---------- level map ----------
@@ -161,8 +272,10 @@ class _MapScreenState extends State<MapScreen> {
 
   @override
   Widget build(BuildContext context) {
-    const th = baseTheme;
+    watchPrefs(context);
+    final th = baseTheme;
     return Scaffold(
+      backgroundColor: th.bg,
       body: SafeArea(
         child: Column(children: [
           Padding(
@@ -179,11 +292,11 @@ class _MapScreenState extends State<MapScreen> {
                 child: Icon(Icons.arrow_back_rounded, color: th.ink, size: 22),
               ),
               const SizedBox(width: 12),
-              Expanded(child: Text('Уровни', style: nunito(24, weight: 900, color: th.ink))),
+              Expanded(child: Text(tr('Уровни', 'Levels'), style: nunito(24, weight: 900, color: th.ink))),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
                 decoration: BoxDecoration(color: th.card, borderRadius: BorderRadius.circular(99), border: Border.all(color: th.line, width: 2)),
-                child: Text('★ ${save.totalStars} / ${levels.length * 3}', style: nunito(15, weight: 900, color: const Color(0xFFC48A00))),
+                child: Text('★ ${save.totalStars} / ${levels.length * 3}', style: nunito(15, weight: 900, color: starInk(th))),
               ),
             ]),
           ),
@@ -205,17 +318,17 @@ class _MapScreenState extends State<MapScreen> {
   }
 
   Widget _chapter(int ci) {
-    final th = themes[ci], color = chColors[ci], next = save.nextLevel;
+    final th = themeOf(ci), color = chColors[ci], next = save.nextLevel;
     final lv = levels.where((l) => l.chapter == ci).toList();
     final got = lv.fold(0, (a, l) => a + save.starsOf(l.n)), done = lv.where((l) => save.starsOf(l.n) > 0).length;
-    final link = th.dark ? (ci == 9 ? gold : const Color(0xFFC3CADB)) : color;
+    final link = accentInk(th);
     return Container(
       key: keys[ci],
       margin: const EdgeInsets.only(bottom: 16),
       decoration: BoxDecoration(color: th.bg, borderRadius: BorderRadius.circular(22), border: Border.all(color: th.line, width: 2), boxShadow: [BoxShadow(color: th.line, offset: const Offset(0, 4))]),
       clipBehavior: Clip.antiAlias,
       child: CustomPaint(
-        painter: PatternPainter(th.pattern),
+        painter: PatternPainter(th.pattern, th.patternFade),
         child: Padding(
           padding: const EdgeInsets.all(16),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -224,11 +337,11 @@ class _MapScreenState extends State<MapScreen> {
               const SizedBox(width: 12),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text('ГЛАВА ${ci + 1}', style: nunito(12, weight: 800, color: th.muted, spacing: 1.2)),
-                  Text(chapters[ci].name, style: nunito(21, weight: 900, color: th.ink)),
+                  Text(tr('ГЛАВА ${ci + 1}', 'CHAPTER ${ci + 1}'), style: nunito(12, weight: 800, color: th.muted, spacing: 1.2)),
+                  Text(chName(ci), style: nunito(21, weight: 900, color: th.ink)),
                 ]),
               ),
-              Text('★ $got/30', style: nunito(16, weight: 900, color: const Color(0xFFC48A00))),
+              Text('★ $got/30', style: nunito(16, weight: 900, color: starInk(th))),
             ]),
             const SizedBox(height: 10),
             ClipRRect(
@@ -236,11 +349,11 @@ class _MapScreenState extends State<MapScreen> {
               child: LinearProgressIndicator(value: done / 10, minHeight: 10, backgroundColor: th.line, color: color),
             ),
             const SizedBox(height: 12),
-            Text(chapters[ci].about, style: nunito(14.5, weight: 600, color: th.muted, height: 1.45)),
+            Text(chAbout(ci), style: nunito(14.5, weight: 600, color: th.muted, height: 1.45)),
             const SizedBox(height: 8),
             GestureDetector(
               onTap: () => showCard(context, th, rulesCard(context, th, ci)),
-              child: Text('Как играть в этой главе?', style: nunito(14.5, weight: 900, color: link).copyWith(decoration: TextDecoration.underline, decorationColor: link)),
+              child: Text(tr('Как играть в этой главе?', 'How to play this chapter?'), style: nunito(14.5, weight: 900, color: link).copyWith(decoration: TextDecoration.underline, decorationColor: link)),
             ),
             const SizedBox(height: 12),
             GridView.count(

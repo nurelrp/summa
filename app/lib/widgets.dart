@@ -2,6 +2,7 @@
 import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 import 'logic.dart';
+import 'strings.dart';
 import 'theme.dart';
 
 // ---------- one tile of the board ----------
@@ -245,6 +246,8 @@ class ChapterIcon extends StatelessWidget {
         inner = SizedBox(width: size * .42, height: size * .5, child: CustomPaint(painter: _LockPainter(Colors.white)));
       case 7:
         inner = Text('123', style: nunito(size * .26, weight: 900, color: fg));
+      case 9:
+        inner = Text('±', style: nunito(size * .5, weight: 900, color: fg));
       case 8:
         inner = Container(
             width: size * .46,
@@ -284,19 +287,19 @@ String goalText(GoalState g, {bool long = false}) {
   final have = math.min(g.have, g.need);
   switch (g.kind) {
     case GoalKind.score:
-      return long ? 'Набрать ${g.need} очков' : '$have/${g.need}';
+      return long ? tr('Набрать ${g.need} очков', 'Score ${g.need} points') : '$have/${g.need}';
     case GoalKind.digit:
-      return long ? 'Убрать ${g.need} плиток с цифрой ${g.v}' : '$have/${g.need}';
+      return long ? tr('Убрать ${g.need} плиток с цифрой ${g.v}', 'Clear ${g.need} tiles with the digit ${g.v}') : '$have/${g.need}';
     case GoalKind.ice:
-      return long ? 'Разбить весь лёд (${g.left})' : '${g.left}';
+      return long ? tr('Разбить весь лёд (${g.left})', 'Crack all the ice (${g.left})') : '${g.left}';
     case GoalKind.stones:
-      return long ? 'Разбить все камни (${g.left})' : '${g.left}';
+      return long ? tr('Разбить все камни (${g.left})', 'Break all the stones (${g.left})') : '${g.left}';
     case GoalKind.gems:
-      return long ? 'Опустить на дно ${g.need} кристалл${g.need < 5 ? 'а' : 'ов'}' : '${g.have}/${g.need}';
+      return long ? tr('Опустить на дно ${g.need} кристалл${g.need < 5 ? 'а' : 'ов'}', 'Bring ${g.need} gems to the bottom') : '${g.have}/${g.need}';
     case GoalKind.locks:
-      return long ? 'Открыть все замки (${g.left})' : '${g.left}';
+      return long ? tr('Открыть все замки (${g.left})', 'Open all the locks (${g.left})') : '${g.left}';
     case GoalKind.timers:
-      return long ? 'Обезвредить часовые бомбы: ${g.need}' : '$have/${g.need}';
+      return long ? tr('Обезвредить часовые бомбы: ${g.need}', 'Defuse time bombs: ${g.need}') : '$have/${g.need}';
   }
 }
 
@@ -381,20 +384,24 @@ class _ChunkyState extends State<Chunky> {
 class BigButton extends StatelessWidget {
   final String text;
   final VoidCallback onTap;
-  final bool ghost;
-  final ChapterTheme th;
-  const BigButton(this.text, this.onTap, {super.key, this.ghost = false, this.th = baseTheme});
+  final bool ghost, small;
+  final ChapterTheme? th;
+  const BigButton(this.text, this.onTap, {super.key, this.ghost = false, this.small = false, this.th});
   @override
-  Widget build(BuildContext context) => SizedBox(
-        width: double.infinity,
-        child: Chunky(
-          onTap: onTap,
-          face: ghost ? th.card : acc,
-          edge: ghost ? th.line2 : accD,
-          border: ghost ? Border.all(color: th.line2, width: 2) : null,
-          child: Text(text.toUpperCase(), textAlign: TextAlign.center, style: nunito(17, weight: 900, color: ghost ? th.ink : Colors.white, spacing: .6)),
-        ),
-      );
+  Widget build(BuildContext context) {
+    final th = this.th ?? baseTheme;
+    return SizedBox(
+      width: double.infinity,
+      child: Chunky(
+        onTap: onTap,
+        face: ghost ? th.card : acc,
+        edge: ghost ? th.line2 : accD,
+        border: ghost ? Border.all(color: th.line2, width: 2) : null,
+        padding: EdgeInsets.symmetric(horizontal: small ? 10 : 24, vertical: small ? 12 : 14),
+        child: Text(text.toUpperCase(), textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.fade, softWrap: false, style: nunito(small ? 15 : 17, weight: 900, color: ghost ? th.ink : Colors.white, spacing: .6)),
+      ),
+    );
+  }
 }
 
 // ---------- the rules pictures for each chapter ----------
@@ -449,16 +456,17 @@ Widget _stone({bool cracked = false}) => Container(
 Widget _gem() => SizedBox(width: 36, height: 36, child: Center(child: Transform.rotate(angle: math.pi / 4, child: Container(width: 19, height: 19, decoration: BoxDecoration(color: gemC, borderRadius: BorderRadius.circular(4), boxShadow: const [BoxShadow(color: gemD, offset: Offset(3, 3))])))));
 
 const demoTexts = [
-  'Соединяйте соседние плитки — сумма цепочки должна совпасть с целью.',
-  'Плитка во льду участвует в цепочке как обычная — и лёд под ней трескается. Толстый лёд надо разбить дважды.',
-  'Камень нельзя взять в цепочку, но он трескается, когда цепочка проходит рядом. Бомба разбивает камень сразу.',
-  'Цифры цепочки перемножаются. Единицы ничего не меняют, а лишняя цифра сразу «перелетает» цель.',
-  'Убирайте плитки под кристаллом — он падает вниз. Кристалл засчитан, когда коснётся дна или камня.',
-  'Сумма может быть любой — главное, чтобы она делилась на цель без остатка. Минимум 3 плитки.',
-  'Плитку под замком брать нельзя. Проведите цепочку рядом — сверху, снизу или сбоку — и замок откроется.',
-  'Цифры идут подряд по одной — вверх или вниз, не меняя направления. Сумма не важна, важна длина цепочки.',
-  'Счётчик на плитке уменьшается каждый ход. Возьмите её в цепочку до нуля — иначе взрыв и поражение.',
-  'Всё сразу: правило меняется от уровня к уровню, на поле лёд, камни, замки, бомбы и кристаллы.',
+  ('Соединяйте соседние плитки — сумма цепочки должна совпасть с целью.', 'Connect neighbouring tiles — the sum of the chain must match the target.'),
+  ('Плитка во льду участвует в цепочке как обычная — и лёд под ней трескается. Толстый лёд надо разбить дважды.', 'A tile on ice joins a chain like any other — and the ice under it cracks. Thick ice must be cracked twice.'),
+  ('Камень нельзя взять в цепочку, но он трескается, когда цепочка проходит рядом. Бомба разбивает камень сразу.', 'A stone cannot join a chain, but it cracks when a chain passes next to it. A bomb breaks a stone at once.'),
+  ('Цифры цепочки перемножаются. Единицы ничего не меняют, а лишняя цифра сразу «перелетает» цель.', 'The digits of the chain are multiplied. Ones change nothing, and one digit too many overshoots the target.'),
+  ('Убирайте плитки под кристаллом — он падает вниз. Кристалл засчитан, когда коснётся дна или камня.', 'Clear the tiles under a gem — it falls down. A gem counts when it touches the bottom or a stone.'),
+  ('Сумма может быть любой — главное, чтобы она делилась на цель без остатка. Минимум 3 плитки.', 'The sum can be anything — it just has to divide by the target with no remainder. At least 3 tiles.'),
+  ('Плитку под замком брать нельзя. Проведите цепочку рядом — сверху, снизу или сбоку — и замок откроется.', 'A locked tile cannot be taken. Run a chain next to it — above, below or beside — and the lock opens.'),
+  ('Цифры идут подряд по одной — вверх или вниз, не меняя направления. Сумма не важна, важна длина цепочки.', 'The digits go one step at a time — up or down, without turning back. The sum does not matter, the length does.'),
+  ('Счётчик на плитке уменьшается каждый ход. Возьмите её в цепочку до нуля — иначе взрыв и поражение.', 'The counter on a tile goes down every move. Take it into a chain before zero — or it explodes and you lose.'),
+  ('Знаки чередуются: первую цифру прибавляем, вторую вычитаем, третью снова прибавляем. Минимум 3 плитки.', 'The signs alternate: add the first digit, subtract the second, add the third again. At least 3 tiles.'),
+  ('Всё сразу: правило меняется от уровня к уровню, на поле лёд, камни, замки, бомбы и кристаллы.', 'Everything at once: the rule changes from level to level, with ice, stones, locks, bombs and gems on the board.'),
 ];
 
 List<List<Widget>> demoRows(int ci, Color muted) {
@@ -478,6 +486,7 @@ List<List<Widget>> demoRows(int ci, Color muted) {
         [const MiniTile(3), const MiniTile(5), const MiniTile(6), no, const MiniTile(4), const MiniTile(5), const MiniTile(4), no],
       ],
     8 => [[const MiniTile(5, timer: true), s('→'), const MiniTile(5, timer: true, t1: true)]],
+    9 => [[const MiniTile(7, on: true), s('−'), const MiniTile(2, on: true), s('+'), const MiniTile(4, on: true), s('='), _sym('9 ✓', ok)]],
     _ => [[const MiniTile(2, ice: true), _stone(), const MiniTile(3, lock: true), const MiniTile(5, timer: true), _gem()]],
   };
 }
@@ -495,7 +504,7 @@ class Demo extends StatelessWidget {
           for (final row in demoRows(ci, th.muted))
             Padding(padding: const EdgeInsets.only(bottom: 6), child: Wrap(alignment: WrapAlignment.center, crossAxisAlignment: WrapCrossAlignment.center, spacing: 3, children: row)),
           const SizedBox(height: 4),
-          Text(demoTexts[ci], textAlign: TextAlign.center, style: nunito(14.5, weight: 600, color: th.dark ? const Color(0xFFC9CFDD) : const Color(0xFF4B5266), height: 1.45)),
+          Text(tr(demoTexts[ci].$1, demoTexts[ci].$2), textAlign: TextAlign.center, style: nunito(14.5, weight: 600, color: bodyInk(th), height: 1.45)),
         ]),
       );
 }

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#f6f7fb">
   <title>Сумма — головоломка с цифрами</title>
-  <meta name="description" content="Соединяйте цифры в цепочки: сумма, произведение, кратность и лесенка. 100 уровней: лёд, камни, замки, часовые бомбы, марафон и задача дня.">
+  <meta name="description" content="Соединяйте цифры в цепочки: сумма, произведение, кратность, лесенка и плюс-минус. 110 уровней: лёд, камни, замки, часовые бомбы, марафон, бесконечная игра и задача дня.">
   <link rel="preload" href="fonts/nunito-cyrillic.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="icon" href="icons/icon-32.png" type="image/png">
   <link rel="manifest" href="manifest.webmanifest">
@@ -25,28 +25,37 @@
   <main id="app">
 
     <section id="menu" class="screen">
+      <button id="settings-m" class="icon gear" data-t-aria="settings" aria-label="Настройки">⚙</button>
       <div class="hero">
-        <div class="logo" aria-label="Сумма">
+        <div class="logo" id="logo" data-t-aria="name" aria-label="Сумма">
           <span class="t">С</span><span class="t">у</span><span class="t">м</span><span class="t">м</span><span class="t acc">а</span>
         </div>
-        <p class="tagline">Головоломка, где цифры складываются в цепочки</p>
+        <p class="tagline" data-t="tagline">Головоломка, где цифры складываются в цепочки</p>
       </div>
       <div class="ch-row" id="ch-row" aria-hidden="true"></div>
       <button id="play" class="btn big shine">Играть</button>
       <div class="modes">
-        <button id="daily" class="mode"><span class="mi">📅</span><b>Задача дня</b><small id="daily-st"></small></button>
-        <button id="marathon" class="mode"><span class="mi">∞</span><b>Марафон</b><small id="marathon-rec"></small></button>
+        <button id="daily" class="mode"><span class="mi">📅</span><b data-t="daily">Задача дня</b><small id="daily-st"></small><small id="daily-streak" class="streak" hidden></small></button>
+        <button id="marathon" class="mode"><span class="mi">∞</span><b data-t="marathon">Марафон</b><small id="marathon-rec"></small></button>
+        <button id="endless" class="mode"><span class="mi">🧘</span><b data-t="endless">Бесконечная игра</b><small id="endless-rec"></small></button>
+      </div>
+      <div class="menu-row">
+        <button id="tasks" class="mini"><span class="mi">✅</span><b data-t="tasksBtn">Задания на сегодня</b><small id="tasks-n"></small></button>
+        <button id="achs" class="mini"><span class="mi">🏆</span><b data-t="achBtn">Достижения</b><small id="achs-n"></small></button>
+      </div>
+      <div class="menu-row">
+        <button id="lb" class="mini wide"><span class="mi">🏅</span><b data-t="lbBtn">Рекорды</b><small data-t="lbSub">Задача дня, марафон, бесконечная</small></button>
       </div>
       <p class="pill-stars" id="menu-stars"></p>
-      <a id="apk" class="install" href="https://github.com/nurelrp/summa/releases/latest/download/summa.apk" hidden><span>🤖</span> Скачать для Android (.apk)</a>
-      <button id="install" class="install" hidden><span>📲</span> Установить на телефон</button>
-      <p class="credits">10 глав · 100 уровней · замки, лесенки, часовые бомбы</p>
+      <a id="apk" class="install" href="https://github.com/nurelrp/summa/releases/latest/download/summa.apk" hidden><span>🤖</span> <span data-t="apk">Скачать для Android (.apk)</span></a>
+      <button id="install" class="install" hidden><span>📲</span> <span data-t="install">Установить на телефон</span></button>
+      <p class="credits" data-t="credits">11 глав · 110 уровней · замки, лесенки, часовые бомбы</p>
     </section>
 
     <section id="map" class="screen" hidden>
       <header class="bar">
-        <button id="map-back" class="icon" aria-label="В меню">←</button>
-        <h2>Уровни</h2>
+        <button id="map-back" class="icon" data-t-aria="toMenu" aria-label="В меню">←</button>
+        <h2 data-t="levels">Уровни</h2>
         <span class="pill-stars small" id="map-stars"></span>
       </header>
       <div id="chapters" class="chapters"></div>
@@ -54,15 +63,15 @@
 
     <section id="game" class="screen" hidden>
       <header class="bar">
-        <button id="to-map" class="icon" aria-label="К уровням">←</button>
+        <button id="to-map" class="icon" data-t-aria="toLevels" aria-label="К уровням">←</button>
         <div class="title-box">
           <small id="lvl-ch">Глава</small>
-          <b id="lvl-title">Уровень <span id="lvl-n">1</span></b>
+          <b id="lvl-title">Уровень 1</b>
         </div>
-        <div class="stat score"><small>Очки</small><b id="score">0</b></div>
-        <div class="ring" id="moves-box" title="Осталось ходов">
+        <div class="stat score"><small data-t="points">Очки</small><b id="score">0</b></div>
+        <div class="ring" id="moves-box" data-t-title="movesLeft" title="Осталось ходов">
           <svg viewBox="0 0 48 48" aria-hidden="true"><circle class="track" cx="24" cy="24" r="20" /><circle class="bar" id="moves-bar" cx="24" cy="24" r="20" /></svg>
-          <b id="moves">0</b><small>ходов</small>
+          <b id="moves">0</b><small id="moves-unit">ходов</small>
         </div>
       </header>
 
@@ -71,7 +80,7 @@
         <div class="rule-text"><b id="rule-name"></b><span id="rule-desc"></span></div>
         <span id="running" class="running"></span>
       </div>
-      <ul id="goals" class="goals" aria-label="Цели уровня"></ul>
+      <ul id="goals" class="goals" data-t-aria="goalsAria" aria-label="Цели уровня"></ul>
 
       <div id="board" class="board">
         <svg id="line" class="line" aria-hidden="true">
@@ -85,15 +94,18 @@
         <div id="cells" class="cells"></div>
         <div id="fx" class="fx"></div>
         <div id="combo" class="combo" aria-hidden="true"></div>
+        <div id="hand" class="hand" aria-hidden="true" hidden><span>👆</span></div>
+        <div id="hand-label" class="hand-label" hidden></div>
       </div>
 
       <footer class="tools">
-        <button id="hint" class="tool" title="Подсказка" aria-label="Подсказка"><span class="ti">💡</span><span id="hint-n" class="badge">3</span></button>
-        <button id="hammer" class="tool" title="Молоток: разбить одну плитку" aria-label="Молоток"><span class="ti">🔨</span><span id="hammer-n" class="badge">1</span></button>
-        <button id="shuffle" class="tool" title="Перемешать цифры" aria-label="Перемешать"><span class="ti">🔀</span><span id="shuffle-n" class="badge">1</span></button>
-        <button id="rules" class="tool" title="Правила" aria-label="Правила"><span class="ti q">?</span></button>
-        <button id="sound" class="tool" aria-label="Звук"><span class="ti" id="sound-i">🔊</span></button>
-        <button id="restart" class="tool" title="Заново" aria-label="Заново"><span class="ti">↻</span></button>
+        <button id="hint" class="tool" data-t-title="hint" data-t-aria="hint" title="Подсказка" aria-label="Подсказка"><span class="ti">💡</span><span id="hint-n" class="badge">3</span></button>
+        <button id="hammer" class="tool" data-t-title="hammerTitle" data-t-aria="hammer" title="Молоток: разбить одну плитку" aria-label="Молоток"><span class="ti">🔨</span><span id="hammer-n" class="badge">1</span></button>
+        <button id="shuffle" class="tool" data-t-title="shuffleTitle" data-t-aria="shuffle" title="Перемешать цифры" aria-label="Перемешать"><span class="ti">🔀</span><span id="shuffle-n" class="badge">1</span></button>
+        <button id="undo" class="tool" data-t-title="undo" data-t-aria="undo" title="Отменить ход" aria-label="Отменить ход"><span class="ti q">↶</span><span id="undo-n" class="badge">1</span></button>
+        <button id="rules" class="tool" data-t-title="rules" data-t-aria="rules" title="Правила" aria-label="Правила"><span class="ti q">?</span></button>
+        <button id="settings" class="tool" data-t-title="settings" data-t-aria="settings" title="Настройки" aria-label="Настройки"><span class="ti q">⚙</span></button>
+        <button id="restart" class="tool" data-t-title="restart" data-t-aria="restart" title="Заново" aria-label="Заново"><span class="ti">↻</span></button>
       </footer>
     </section>
 

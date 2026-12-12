@@ -9,18 +9,19 @@ enum Wave { triangle, square, sine, saw }
 class Note {
   final double freq, dur, vol, at;
   final Wave wave;
-  const Note(this.freq, {this.dur = .09, this.wave = Wave.triangle, this.vol = .14, this.at = 0});
+  final bool pad; // a soft swell instead of a pluck
+  const Note(this.freq, {this.dur = .09, this.wave = Wave.triangle, this.vol = .14, this.at = 0, this.pad = false});
 }
 
 const _rate = 22050;
 
-Uint8List _wav(List<Note> notes) {
-  final end = notes.map((n) => n.at + n.dur + .02).reduce(math.max);
+Uint8List _wav(List<Note> notes, {double? length}) {
+  final end = length ?? notes.map((n) => n.at + n.dur + .02).reduce(math.max);
   final len = (end * _rate).ceil();
   final mix = Float64List(len);
   for (final n in notes) {
     final start = (n.at * _rate).floor(), count = (n.dur * _rate).floor();
-    for (var i = 0; i < count && start + i < len; i++) {
+    for (var i = 0; i < count && (length != null || start + i < len); i++) {
       final t = i / _rate, ph = (t * n.freq) % 1;
       final s = switch (n.wave) {
         Wave.sine => math.sin(2 * math.pi * ph),
@@ -28,8 +29,11 @@ Uint8List _wav(List<Note> notes) {
         Wave.saw => 2 * ph - 1,
         Wave.triangle => 4 * (ph < .5 ? ph : 1 - ph) - 1,
       };
-      final env = n.vol * math.pow(.001 / n.vol, i / count); // exponential fade like the web synth
-      mix[start + i] += s * env;
+      final x = i / count;
+      final env = n.pad
+          ? n.vol * math.sin(math.pi * x) // fades in and out, so the loop has no clicks
+          : n.vol * math.pow(.001 / n.vol, x); // exponential fade like the web synth
+      mix[(start + i) % len] += s * env;
     }
   }
   final data = ByteData(44 + len * 2);
@@ -89,18 +93,96 @@ class Sfx {
   void lose() => _play('lose', () => [for (var i = 0; i < 4; i++) Note(_st(330, const [7, 4, 0, -5][i]), dur: .25, wave: Wave.sine, vol: .12, at: i * .14)]);
   void tick() => _play('tick', () => const [Note(1250, dur: .05, wave: Wave.square, vol: .05)]);
   void unlock() => _play('unlock', () => const [Note(880, dur: .07, wave: Wave.square, vol: .06), Note(1320, dur: .1, vol: .1, at: .06)]);
+  void ach() => _play('ach', () => [for (var i = 0; i < 3; i++) Note(_st(659, const [0, 5, 12][i]), dur: .18, wave: Wave.sine, vol: .11, at: i * .08)]);
   void hammer() => _play('hammer', () => const [Note(140, dur: .12, wave: Wave.square, vol: .12), Note(90, dur: .2, wave: Wave.sine, vol: .18, at: .03)]);
 
+  // vibration: 0 a tile picked or a bad chain, 1 a valid chain, 2 a bomb, 3 a win (a short pattern), 4 a loss (long)
+  static bool vibrate = true;
   static void buzz([int strength = 1]) {
+    if (!vibrate) return;
     switch (strength) {
       case 0:
         HapticFeedback.selectionClick();
       case 1:
         HapticFeedback.lightImpact();
-      default:
+      case 2:
         HapticFeedback.mediumImpact();
+      case 3:
+        for (var i = 0; i < 3; i++) {
+          Future.delayed(Duration(milliseconds: i * 140), HapticFeedback.mediumImpact);
+        }
+      default:
+        HapticFeedback.vibrate();
     }
   }
 }
 
 final sfx = Sfx();
+
+// ---------- background music: a calm 16-second loop, made once, played by its own player ----------
+class Music {
+  bool on = false;
+  AudioPlayer? _player;
+  Uint8List? _bytes;
+  bool _playing = false, _paused = false;
+
+  // a pentatonic arpeggio over a soft pad, about 70 bpm (two notes a beat)
+  static Uint8List _loop() {
+    const beat = 60 / 70, half = beat / 2;
+    const chords = [
+      [0, 4, 7, 12], // C
+      [-3, 0, 4, 9], // Am
+      [-7, -3, 0, 5], // F
+      [-5, -1, 2, 7], // G
+    ];
+    const pent = [0, 2, 4, 7, 9, 12, 14, 16];
+    const length = beat * 4 * 4.65; // about 16 s: four chords of a bit more than a bar each
+    final notes = <Note>[];
+    final perChord = length / 4;
+    final steps = (perChord / half).floor();
+    for (var ci = 0; ci < 4; ci++) {
+      final at = ci * perChord, ch = chords[ci];
+      for (final s in ch.take(3)) {
+        notes.add(Note(_st(196, s), dur: perChord + .9, wave: Wave.sine, vol: .022, at: at, pad: true));
+      }
+      for (var i = 0; i < steps; i++) {
+        // up and down the chord, with a pentatonic passing note now and then
+        final k = const [0, 1, 2, 3, 2, 1, 3, 2][i % 8];
+        final semi = i % 8 == 7 ? pent[(ci * 3 + i) % pent.length] : ch[k];
+        notes.add(Note(_st(392, semi), dur: .9, wave: Wave.sine, vol: .035, at: at + i * half));
+      }
+    }
+    return _wav(notes, length: length);
+  }
+
+  Future<void> _start() async {
+    _playing = true; // set first: taps call sync() again while this is still starting
+    try {
+      _bytes ??= _loop();
+      final p = _player ??= AudioPlayer();
+      await p.setReleaseMode(ReleaseMode.loop);
+      await p.setVolume(.6);
+      await p.play(BytesSource(_bytes!, mimeType: 'audio/wav'));
+      if (!on || _paused) sync(); // switched off while starting
+    } catch (_) {
+      _playing = false; // no audio yet (the web needs a tap first)
+    }
+  }
+
+  // called on settings changes and on taps: starts the music if it should play
+  void sync() {
+    if (on && !_paused && !_playing) {
+      _start();
+    } else if ((!on || _paused) && _playing) {
+      _player?.pause();
+      _playing = false;
+    }
+  }
+
+  void pause(bool p) {
+    _paused = p;
+    sync();
+  }
+}
+
+final music = Music();

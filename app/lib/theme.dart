@@ -1,6 +1,8 @@
 // Colours, fonts and the look of every chapter: bright flat style with chunky bottom edges.
 import 'dart:math' as math;
+import 'dart:ui' show PlatformDispatcher;
 import 'package:material_ui/material_ui.dart';
+import 'save.dart';
 
 const acc = Color(0xFFFF5A3C), accD = Color(0xFFD63F22);
 const ok = Color(0xFF2FBF71), okD = Color(0xFF21985A);
@@ -35,20 +37,22 @@ Color digitText(int v) => v == 6 ? const Color(0xFF5A3F00) : Colors.white;
 // chapter colours and icons
 const chColors = [
   Color(0xFFFF5A3C), Color(0xFF5EC8F8), Color(0xFF9AA3B0), Color(0xFFFFC21A), Color(0xFFA560E8),
-  Color(0xFF2FBF71), Color(0xFF5B6478), Color(0xFF14B8A6), Color(0xFFFF8A1F), Color(0xFF2D5BD8),
+  Color(0xFF2FBF71), Color(0xFF5B6478), Color(0xFF14B8A6), Color(0xFFFF8A1F), Color(0xFFE8457C), Color(0xFF2D5BD8),
 ];
 Color darker(Color c, [double f = .3]) => Color.lerp(c, Colors.black, f)!;
 Color chText(int ci) => ci == 1 ? const Color(0xFF0B4F70) : ci == 3 ? const Color(0xFF5A3F00) : Colors.white;
 
-enum Pattern { plus, snow, pebbles, cross, diamonds, grid, keyholes, stairs, hazard, stars, none }
+enum Pattern { plus, snow, pebbles, cross, diamonds, grid, keyholes, stairs, hazard, plusminus, stars, none }
 
 class ChapterTheme {
+  final int ci; // chapter index, -1 for the menu
   final Color bg, card, line, line2, ink, muted, frame, frameD;
   final Pattern pattern;
   final bool dark;
-  final double frameWidth;
+  final double frameWidth, patternFade;
   final BorderRadius frameRadius;
   const ChapterTheme({
+    this.ci = -1,
     required this.bg,
     this.card = Colors.white,
     required this.line,
@@ -60,38 +64,95 @@ class ChapterTheme {
     required this.pattern,
     this.dark = false,
     this.frameWidth = 2,
+    this.patternFade = 1,
     this.frameRadius = const BorderRadius.all(Radius.circular(24)),
   });
 }
 
-const baseTheme = ChapterTheme(
+// ---------- light / dark ----------
+// bumped whenever a setting changes; widgets that call watchPrefs(context) rebuild
+final prefsTick = ValueNotifier(0);
+
+class PrefsScope extends InheritedNotifier<ValueNotifier<int>> {
+  PrefsScope({super.key, required super.child}) : super(notifier: prefsTick);
+}
+
+void watchPrefs(BuildContext context) => context.dependOnInheritedWidgetOfExactType<PrefsScope>();
+
+bool get isDark => save.theme == 'dark' || (save.theme == 'auto' && PlatformDispatcher.instance.platformBrightness == Brightness.dark);
+
+const _baseLight = ChapterTheme(
   bg: Color(0xFFF6F7FB), line: Color(0xFFE4E7EF), line2: Color(0xFFD3D8E4),
   frame: Color(0xFFE4E7EF), frameD: Color(0xFFE4E7EF), pattern: Pattern.none,
 );
+const _baseDark = ChapterTheme(
+  bg: Color(0xFF121620), card: Color(0xFF1D2230), line: Color(0xFF2C3344), line2: Color(0xFF3A4257),
+  ink: Color(0xFFEEF1F7), muted: Color(0xFF9AA3B8), frame: Color(0xFF2C3344), frameD: Color(0xFF2C3344), pattern: Pattern.none, dark: true,
+);
 
-const themes = [
-  ChapterTheme(bg: Color(0xFFFFF3EE), line: Color(0xFFF7DDD3), line2: Color(0xFFEFC9BB), frame: Color(0xFFFFC9B8), frameD: Color(0xFFFFB39D), pattern: Pattern.plus),
-  ChapterTheme(bg: Color(0xFFEAF6FE), line: Color(0xFFD3EBFA), line2: Color(0xFFB9DEF5), frame: Color(0xFFA9DBF7), frameD: Color(0xFF7CC9F2), pattern: Pattern.snow, frameWidth: 3, frameRadius: BorderRadius.only(topLeft: Radius.circular(26), topRight: Radius.circular(26), bottomLeft: Radius.circular(20), bottomRight: Radius.circular(20))),
-  ChapterTheme(bg: Color(0xFFF2EFE9), line: Color(0xFFE2DDD3), line2: Color(0xFFD2CBBF), frame: Color(0xFFCFC6B8), frameD: Color(0xFFB3A999), pattern: Pattern.pebbles, frameWidth: 4, frameRadius: BorderRadius.only(topLeft: Radius.circular(30), topRight: Radius.circular(38), bottomLeft: Radius.circular(34), bottomRight: Radius.circular(26))),
-  ChapterTheme(bg: Color(0xFFFFF8E2), line: Color(0xFFF5E6B8), line2: Color(0xFFECD696), frame: Color(0xFFFFD766), frameD: Color(0xFFE8B730), pattern: Pattern.cross),
-  ChapterTheme(bg: Color(0xFFF5EEFF), line: Color(0xFFE8DCFA), line2: Color(0xFFD9C6F5), frame: Color(0xFFCFB2F3), frameD: Color(0xFFB48AE8), pattern: Pattern.diamonds, frameWidth: 3),
-  ChapterTheme(bg: Color(0xFFEDF9F2), line: Color(0xFFD3EEDD), line2: Color(0xFFB9E2C9), frame: Color(0xFF9FDCB8), frameD: Color(0xFF5FC58C), pattern: Pattern.grid),
-  ChapterTheme(bg: Color(0xFF252A37), card: Color(0xFF313848), line: Color(0xFF414A5E), line2: Color(0xFF4F596F), ink: Color(0xFFF1F3F8), muted: Color(0xFFA2ABBF), frame: Color(0xFF5B6478), frameD: Color(0xFF171B25), pattern: Pattern.keyholes, dark: true, frameWidth: 4),
-  ChapterTheme(bg: Color(0xFFE8F8F6), line: Color(0xFFCDEEE9), line2: Color(0xFFB0E3DB), frame: Color(0xFF8FD9CD), frameD: Color(0xFF14B8A6), pattern: Pattern.stairs),
-  ChapterTheme(bg: Color(0xFFFFF2E4), line: Color(0xFFF6DCC0), line2: Color(0xFFEDC79D), frame: Color(0xFFFF8A1F), frameD: Color(0xFF2B2F3A), pattern: Pattern.hazard, frameWidth: 7),
-  ChapterTheme(bg: Color(0xFF141B3C), card: Color(0xFF1F2856), line: Color(0xFF2E3A72), line2: Color(0xFF3A478A), ink: Color(0xFFF3F5FF), muted: Color(0xFF9EA8D8), frame: gold, frameD: Color(0xFFB3860A), pattern: Pattern.stars, dark: true, frameWidth: 3),
+ChapterTheme get baseTheme => isDark ? _baseDark : _baseLight;
+ChapterTheme themeOf(int ci) => isDark ? _darkThemes[ci] : _lightThemes[ci];
+
+const _lightThemes = [
+  ChapterTheme(ci: 0, bg: Color(0xFFFFF3EE), line: Color(0xFFF7DDD3), line2: Color(0xFFEFC9BB), frame: Color(0xFFFFC9B8), frameD: Color(0xFFFFB39D), pattern: Pattern.plus),
+  ChapterTheme(ci: 1, bg: Color(0xFFEAF6FE), line: Color(0xFFD3EBFA), line2: Color(0xFFB9DEF5), frame: Color(0xFFA9DBF7), frameD: Color(0xFF7CC9F2), pattern: Pattern.snow, frameWidth: 3, frameRadius: BorderRadius.only(topLeft: Radius.circular(26), topRight: Radius.circular(26), bottomLeft: Radius.circular(20), bottomRight: Radius.circular(20))),
+  ChapterTheme(ci: 2, bg: Color(0xFFF2EFE9), line: Color(0xFFE2DDD3), line2: Color(0xFFD2CBBF), frame: Color(0xFFCFC6B8), frameD: Color(0xFFB3A999), pattern: Pattern.pebbles, frameWidth: 4, frameRadius: BorderRadius.only(topLeft: Radius.circular(30), topRight: Radius.circular(38), bottomLeft: Radius.circular(34), bottomRight: Radius.circular(26))),
+  ChapterTheme(ci: 3, bg: Color(0xFFFFF8E2), line: Color(0xFFF5E6B8), line2: Color(0xFFECD696), frame: Color(0xFFFFD766), frameD: Color(0xFFE8B730), pattern: Pattern.cross),
+  ChapterTheme(ci: 4, bg: Color(0xFFF5EEFF), line: Color(0xFFE8DCFA), line2: Color(0xFFD9C6F5), frame: Color(0xFFCFB2F3), frameD: Color(0xFFB48AE8), pattern: Pattern.diamonds, frameWidth: 3),
+  ChapterTheme(ci: 5, bg: Color(0xFFEDF9F2), line: Color(0xFFD3EEDD), line2: Color(0xFFB9E2C9), frame: Color(0xFF9FDCB8), frameD: Color(0xFF5FC58C), pattern: Pattern.grid),
+  ChapterTheme(ci: 6, bg: Color(0xFF252A37), card: Color(0xFF313848), line: Color(0xFF414A5E), line2: Color(0xFF4F596F), ink: Color(0xFFF1F3F8), muted: Color(0xFFA2ABBF), frame: Color(0xFF5B6478), frameD: Color(0xFF171B25), pattern: Pattern.keyholes, dark: true, frameWidth: 4),
+  ChapterTheme(ci: 7, bg: Color(0xFFE8F8F6), line: Color(0xFFCDEEE9), line2: Color(0xFFB0E3DB), frame: Color(0xFF8FD9CD), frameD: Color(0xFF14B8A6), pattern: Pattern.stairs),
+  ChapterTheme(ci: 8, bg: Color(0xFFFFF2E4), line: Color(0xFFF6DCC0), line2: Color(0xFFEDC79D), frame: Color(0xFFFF8A1F), frameD: Color(0xFF2B2F3A), pattern: Pattern.hazard, frameWidth: 7),
+  ChapterTheme(ci: 9, bg: Color(0xFFFFF0F5), line: Color(0xFFF8D9E4), line2: Color(0xFFF0C2D3), frame: Color(0xFFF7A8C3), frameD: Color(0xFFE8457C), pattern: Pattern.plusminus, frameWidth: 3),
+  ChapterTheme(ci: 10, bg: Color(0xFF141B3C), card: Color(0xFF1F2856), line: Color(0xFF2E3A72), line2: Color(0xFF3A478A), ink: Color(0xFFF3F5FF), muted: Color(0xFF9EA8D8), frame: gold, frameD: Color(0xFFB3860A), pattern: Pattern.stars, dark: true, frameWidth: 3),
 ];
+
+// dark variants: a dark background tinted with the chapter colour, the same pattern, a frame in the chapter colour
+final _darkThemes = [
+  for (final t in _lightThemes)
+    t.dark
+        ? t
+        : ChapterTheme(
+            ci: t.ci,
+            bg: Color.lerp(const Color(0xFF121620), chColors[t.ci], .07)!,
+            card: Color.lerp(const Color(0xFF1D2230), chColors[t.ci], .07)!,
+            line: Color.lerp(const Color(0xFF2C3344), chColors[t.ci], .12)!,
+            line2: Color.lerp(const Color(0xFF3A4257), chColors[t.ci], .16)!,
+            ink: const Color(0xFFEEF1F7),
+            muted: const Color(0xFF9AA3B8),
+            frame: t.pattern == Pattern.hazard ? t.frame : Color.lerp(chColors[t.ci], const Color(0xFF1D2230), .25)!,
+            frameD: t.pattern == Pattern.hazard ? const Color(0xFF0D1019) : darker(chColors[t.ci], .55),
+            pattern: t.pattern,
+            dark: true,
+            frameWidth: t.frameWidth,
+            frameRadius: t.frameRadius,
+            patternFade: .6,
+          ),
+];
+
+// coloured text that reads on the theme: chapter names, links
+Color accentInk(ChapterTheme th) {
+  if (th.ci < 0) return th.dark ? const Color(0xFFFF8A70) : accD;
+  if (th.ci == 10) return gold;
+  if (th.ci == 6) return const Color(0xFFC3CADB);
+  return th.dark ? Color.lerp(chColors[th.ci], Colors.white, .3)! : Color.lerp(chColors[th.ci], Colors.black, .15)!;
+}
+
+// body text a little softer than ink
+Color bodyInk(ChapterTheme th) => th.dark ? const Color(0xFFC9CFDD) : const Color(0xFF4B5266);
+Color starInk(ChapterTheme th) => th.dark ? gold : const Color(0xFFC48A00);
 
 // the background pattern of a chapter, tiled over the whole screen
 class PatternPainter extends CustomPainter {
   final Pattern p;
-  const PatternPainter(this.p);
+  final double fade; // lower on the dark variants of light chapters
+  const PatternPainter(this.p, [this.fade = 1]);
 
   @override
   void paint(Canvas canvas, Size size) {
     if (p == Pattern.none) return;
     if (p == Pattern.hazard) {
-      final paint = Paint()..color = const Color(0xFFFF8A1F).withValues(alpha: .07);
+      final paint = Paint()..color = const Color(0xFFFF8A1F).withValues(alpha: .07 * fade);
       for (double x = -size.height; x < size.width; x += 45) {
         final path = Path()
           ..moveTo(x, size.height)
@@ -103,7 +164,7 @@ class PatternPainter extends CustomPainter {
       }
       return;
     }
-    final step = switch (p) { Pattern.grid => 28.0, Pattern.cross || Pattern.plus => 50.0, Pattern.stars => 80.0, _ => 64.0 };
+    final step = switch (p) { Pattern.grid => 28.0, Pattern.cross || Pattern.plus || Pattern.plusminus => 50.0, Pattern.stars => 80.0, _ => 64.0 };
     final stroke = Paint()
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.round
@@ -115,13 +176,13 @@ class PatternPainter extends CustomPainter {
         switch (p) {
           case Pattern.plus:
             stroke
-              ..color = acc.withValues(alpha: .13)
+              ..color = acc.withValues(alpha: .13 * fade)
               ..strokeWidth = 4;
             canvas.drawLine(o + const Offset(25, 19), o + const Offset(25, 31), stroke);
             canvas.drawLine(o + const Offset(19, 25), o + const Offset(31, 25), stroke);
           case Pattern.snow:
             stroke
-              ..color = const Color(0xFF5EC8F8).withValues(alpha: .28)
+              ..color = const Color(0xFF5EC8F8).withValues(alpha: .28 * fade)
               ..strokeWidth = 3;
             for (final (cx, cy, rr) in const [(18.0, 20.0, 10.0), (48.0, 50.0, 7.0)]) {
               for (var a = 0; a < 3; a++) {
@@ -131,18 +192,18 @@ class PatternPainter extends CustomPainter {
               }
             }
           case Pattern.pebbles:
-            fill.color = const Color(0xFF8F8778).withValues(alpha: .14);
+            fill.color = const Color(0xFF8F8778).withValues(alpha: .14 * fade);
             canvas.drawOval(Rect.fromCenter(center: o + const Offset(14, 16), width: 20, height: 13), fill);
             canvas.drawOval(Rect.fromCenter(center: o + const Offset(46, 44), width: 14, height: 10), fill);
             canvas.drawOval(Rect.fromCenter(center: o + const Offset(54, 12), width: 8, height: 6), fill);
           case Pattern.cross:
             stroke
-              ..color = const Color(0xFFE0A800).withValues(alpha: .22)
+              ..color = const Color(0xFFE0A800).withValues(alpha: .22 * fade)
               ..strokeWidth = 4;
             canvas.drawLine(o + const Offset(19, 19), o + const Offset(31, 31), stroke);
             canvas.drawLine(o + const Offset(31, 19), o + const Offset(19, 31), stroke);
           case Pattern.diamonds:
-            fill.color = gemC.withValues(alpha: .13);
+            fill.color = gemC.withValues(alpha: .13 * fade);
             canvas.save();
             canvas.translate(o.dx + 32, o.dy + 32);
             canvas.rotate(math.pi / 4);
@@ -150,12 +211,12 @@ class PatternPainter extends CustomPainter {
             canvas.restore();
           case Pattern.grid:
             stroke
-              ..color = ok.withValues(alpha: .16)
+              ..color = ok.withValues(alpha: .16 * fade)
               ..strokeWidth = 1;
             canvas.drawLine(o, o + Offset(step, 0), stroke);
             canvas.drawLine(o, o + Offset(0, step), stroke);
           case Pattern.keyholes:
-            fill.color = Colors.white.withValues(alpha: .045);
+            fill.color = Colors.white.withValues(alpha: .045 * fade);
             canvas.drawCircle(o + const Offset(32, 27), 6, fill);
             canvas.drawPath(
                 Path()
@@ -165,9 +226,18 @@ class PatternPainter extends CustomPainter {
                   ..lineTo(o.dx + 27.5, o.dy + 40)
                   ..close(),
                 fill);
+          case Pattern.plusminus:
+            // small ± signs, every other one shifted
+            stroke
+              ..color = chColors[9].withValues(alpha: .15 * fade)
+              ..strokeWidth = 3.5;
+            final m = o + Offset((y ~/ step).isOdd ? 25 : 0, 0);
+            canvas.drawLine(m + const Offset(19, 18), m + const Offset(31, 18), stroke);
+            canvas.drawLine(m + const Offset(25, 12), m + const Offset(25, 24), stroke);
+            canvas.drawLine(m + const Offset(19, 31), m + const Offset(31, 31), stroke);
           case Pattern.stairs:
             stroke
-              ..color = const Color(0xFF14B8A6).withValues(alpha: .2)
+              ..color = const Color(0xFF14B8A6).withValues(alpha: .2 * fade)
               ..strokeWidth = 4;
             canvas.drawPath(
                 Path()
@@ -179,11 +249,11 @@ class PatternPainter extends CustomPainter {
                   ..relativeLineTo(12, 0),
                 stroke);
           case Pattern.stars:
-            fill.color = Colors.white.withValues(alpha: .5);
+            fill.color = Colors.white.withValues(alpha: .5 * fade);
             canvas.drawCircle(o + const Offset(10, 12), 1.5, fill);
             canvas.drawCircle(o + const Offset(58, 30), 1, fill);
             canvas.drawCircle(o + const Offset(72, 70), 1.2, fill);
-            fill.color = gold.withValues(alpha: .5);
+            fill.color = gold.withValues(alpha: .5 * fade);
             canvas.drawCircle(o + const Offset(30, 62), 2, fill);
           default:
         }
@@ -192,7 +262,7 @@ class PatternPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(PatternPainter old) => old.p != p;
+  bool shouldRepaint(PatternPainter old) => old.p != p || old.fade != fade;
 }
 
 // a flat chunky box: solid face with a darker bottom edge

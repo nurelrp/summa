@@ -27,7 +27,7 @@ void main() {
     }
   });
 
-  test('all 100 levels match the web version', () {
+  test('all 110 levels match the web version', () {
     final js = fx['levels'] as List;
     expect(levels.length, js.length);
     for (var i = 0; i < js.length; i++) {
@@ -69,7 +69,7 @@ void main() {
   });
 
   test('the bot wins the first level of every chapter with the players\' moves', () {
-    for (var ch = 0; ch < 10; ch++) {
+    for (var ch = 0; ch < chapters.length; ch++) {
       var wins = 0;
       for (var s = 0; s < 5; s++) {
         final g = Game(buildLevels()[ch * 10], 100 + s);
@@ -82,5 +82,32 @@ void main() {
       }
       expect(wins, greaterThanOrEqualTo(3), reason: 'chapter ${ch + 1}');
     }
+  });
+
+  test('undo puts the game back exactly, random numbers included', () {
+    for (final n in [5, 66, 95, 108]) {
+      final g = Game(buildLevels()[n - 1], 9 + n);
+      final snap = g.snapshot();
+      final p = bestChain(g)!;
+      g.play(p);
+      final after = [g.score, g.moves, g.nextId, for (final row in g.board) for (final t in row) t?.v ?? -1];
+      g.restore(snap);
+      g.play(bestChain(g)!);
+      expect([g.score, g.moves, g.nextId, for (final row in g.board) for (final t in row) t?.v ?? -1], after, reason: 'level $n');
+    }
+  });
+
+  test('endless mode never runs out of moves and its target grows', () {
+    final L = Level(0, 0, 0, 30)
+      ..marathon = true
+      ..endless = true
+      ..target = 12;
+    final g = Game(L, 3);
+    for (var i = 0; i < 45; i++) {
+      g.play(bestChain(g)!);
+    }
+    expect(g.moves, 30);
+    expect(g.stage(), 5);
+    expect(g.lost(), isFalse);
   });
 }

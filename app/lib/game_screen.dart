@@ -1,15 +1,19 @@
 // The game screen: board drawing and animation, drawing chains with a finger, effects, boosters and the end cards.
 import 'dart:async';
 import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
+
 import 'logic.dart';
+import 'progress.dart';
 import 'save.dart';
 import 'sound.dart';
+import 'strings.dart';
 import 'theme.dart';
 import 'widgets.dart';
 import 'cards.dart';
 
-enum Mode { level, marathon, daily }
+enum Mode { level, marathon, daily, endless }
 
 class GameScreen extends StatefulWidget {
   final Mode mode;
@@ -29,24 +33,29 @@ class _Ghost {
 class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
   late Level level;
   late Game game;
+  late int seed; // known, so a shared result can link to the very same board
   late Mode mode = widget.mode;
-  int hints = 3, hammers = 1, shuffles = 1;
-  bool busy = false, hammerMode = false, fresh = true;
-  List<P> sel = [], hint = [];
+  int hints = 3, hammers = 1, shuffles = 1, undos = 1, hintsUsed = 0;
+  bool busy = false, hammerMode = false, fresh = true, helped = false;
+  Snapshot? undoSnap; // the state before the last chain
+  List<P> sel = [], hint = [], tut = [];
   final rows = <int, int>{}; // tile id → row at the last frame, so falling tiles know where they come from
   final starts = <int, double>{}; // new tiles: the row they start falling from
   final flips = <int, int>{};
   final ghosts = <int, _Ghost>{};
   final fx = <Widget>[];
-  int fxId = 0, gen = 0;
-  String? toastText;
-  Timer? toastTimer, hintTimer;
+  int fxId = 0, gen = 0, endlessStart = 0;
+  bool recordShown = false;
+  Timer? hintTimer, tutTimer;
   late final quake = AnimationController(vsync: this, duration: const Duration(milliseconds: 350));
   late final shake = AnimationController(vsync: this, duration: const Duration(milliseconds: 300));
   double cell = 50;
   bool warnedLock = false;
 
-  ChapterTheme get th => themes[level.chapter];
+  ChapterTheme get th => themeOf(level.chapter);
+  bool get endless => mode == Mode.endless;
+  bool get freePlay => mode == Mode.marathon || endless; // no undo, the target changes every chain
+  bool get tutorialOn => mode == Mode.level && level.n == 1 && !save.tutorial;
 
   @override
   void initState() {
@@ -58,32 +67,44 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
   void dispose() {
     quake.dispose();
     shake.dispose();
-    toastTimer?.cancel();
     hintTimer?.cancel();
+    tutTimer?.cancel();
     super.dispose();
   }
 
   void _begin() {
+    seed = mode == Mode.daily ? dayNum() : 1 + math.Random().nextInt(0x3fffffff);
     switch (mode) {
       case Mode.level:
         level = levels[widget.n - 1];
-        game = Game(level);
       case Mode.daily:
         level = dailyLevel();
-        game = Game(level, dayNum());
       case Mode.marathon:
         level = Level(0, 0, 0, 30)..marathon = true;
         level.target = 12;
-        game = Game(level);
+      case Mode.endless:
+        level = Level(0, 0, 0, 30)
+          ..marathon = true
+          ..endless = true;
+        level.target = 12;
     }
+    game = Game(level, seed);
     gen++;
     hints = 3;
     hammers = 1;
     shuffles = 1;
+    undos = 1;
+    undoSnap = null;
+    hintsUsed = 0;
+    helped = false;
     busy = false;
     hammerMode = false;
     sel = [];
     hint = [];
+    tut = [];
+    tutTimer?.cancel();
+    endlessStart = save.endless;
+    recordShown = false;
     rows.clear();
     starts.clear();
     ghosts.clear();
@@ -102,31 +123,46 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
   // ---------- cards ----------
   void _intro() {
     if (!mounted) return;
-    if (mode == Mode.marathon) {
-      showCard(context, th, marathonIntro(th));
+    if (freePlay) {
+      showCard(context, th, endless ? endlessIntro(th) : marathonIntro(th));
       return;
     }
     final first = !save.seen.contains(level.chapter);
     showCard(context, th, introCard(context, th, level, game, chapterIntro: first, daily: mode == Mode.daily)).then((_) {
       save.seen.add(level.chapter);
       save.store();
+      _showTutorial();
     });
+  }
+
+  Future<void> _settings() async {
+    final a = await showCard(context, th, SettingsCard(level.chapter));
+    if (a == 'rules' && mounted) await showCard(context, th, rulesCard(context, th, level.chapter));
+    if (mounted) setState(() {});
+  }
+
+  void _report(Reporter r) {
+    r.check();
+    save.store();
+    showToasts(r);
   }
 
   void _win() {
     sfx.win();
+    Sfx.buzz(3);
+    final s = game.stars();
     if (mode == Mode.daily) {
-      final s = game.stars(), d = today();
+      final d = today();
       save.daily[d] = math.max(save.daily[d] ?? 0, s);
-      save.store();
-      showCard(context, th, dailyWinCard(context, th, game), confetti: true);
+      _report(Reporter()..dailyWin());
+      showCard(context, th, dailyWinCard(context, th, game, share: shareDaily(level.n, s, game.score, seed, save.liveStreak)), confetti: true);
       return;
     }
-    final s = game.stars(), n = level.n, first = save.starsOf(n) == 0;
+    final n = level.n, first = save.starsOf(n) == 0;
     save.stars['$n'] = math.max(save.starsOf(n), s);
     save.best['$n'] = math.max(save.best['$n'] ?? 0, game.score);
-    save.store();
-    showCard(context, th, winCard(context, th, level, game, chapterDone: level.k == 9 && first), confetti: true).then((action) {
+    _report(Reporter()..levelWin(stars: s, noHints: hintsUsed == 0, noHelp: !helped, chapter: level.chapter));
+    showCard(context, th, winCard(context, th, level, game, chapterDone: level.k == 9 && first, share: shareLevel(n, s, game.score, seed)), confetti: true).then((action) {
       if (!mounted) return;
       if (action == 'next') Navigator.of(context).pushReplacement(fadeRoute(GameScreen(n: n + 1)));
       if (action == 'again') _restart();
@@ -139,11 +175,13 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
       final rec = game.score > save.marathon, old = save.marathon;
       if (rec) {
         save.marathon = game.score;
-        save.store();
         sfx.win();
+        Sfx.buzz(3);
       } else {
         sfx.lose();
+        Sfx.buzz(4);
       }
+      _report(Reporter()..marathonEnd());
       showCard(context, th, marathonEnd(context, th, game.score, rec ? old : save.marathon, rec), confetti: rec).then((a) {
         if (!mounted) return;
         if (a == 'again') _restart();
@@ -152,6 +190,7 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
       return;
     }
     sfx.lose();
+    Sfx.buzz(4);
     showCard(context, th, loseCard(context, th, level, game)).then((a) {
       if (!mounted) return;
       if (a == 'again') _restart();
@@ -159,13 +198,21 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
     });
   }
 
-  // ---------- toast ----------
-  void toast(String s) {
-    toastTimer?.cancel();
-    setState(() => toastText = s);
-    toastTimer = Timer(const Duration(milliseconds: 1500), () {
-      if (mounted) setState(() => toastText = null);
-    });
+  // ---------- the tutorial hand on level 1 ----------
+  void _showTutorial() {
+    if (!mounted || !tutorialOn || !_canPlay() || sel.isNotEmpty) return;
+    setState(() => tut = bestChain(game) ?? []);
+  }
+
+  void _hideTutorial() {
+    tutTimer?.cancel();
+    if (tut.isNotEmpty) setState(() => tut = []);
+  }
+
+  // the hand comes back after 4 s without touching the board
+  void _idleTutorial() {
+    tutTimer?.cancel();
+    if (tutorialOn) tutTimer = Timer(const Duration(seconds: 4), _showTutorial);
   }
 
   // ---------- input ----------
@@ -183,6 +230,7 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
   bool _canPlay() => !busy && !game.won() && !game.lost();
 
   void _down(Offset o) {
+    _hideTutorial();
     if (!_canPlay()) return;
     _clearHint();
     if (hammerMode) return _useHammer(o);
@@ -199,6 +247,7 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
   }
 
   void _up() {
+    _idleTutorial();
     if (sel.isEmpty) return;
     if (sel.length < 2) {
       setState(() => sel = []);
@@ -212,7 +261,7 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
     if (t == null || t.t != Kind.num) return;
     if (t.lock) {
       if (!warnedLock) {
-        toast('Плитка под замком — откройте её цепочкой рядом');
+        toast(tr('Плитка под замком — откройте её цепочкой рядом', 'This tile is locked — open it with a chain next to it'));
         warnedLock = true;
       }
       return;
@@ -233,32 +282,43 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
     Sfx.buzz(0);
   }
 
+  int _iceTotal() => game.ice.expand((r) => r).fold(0, (a, b) => a + b);
+
   // ---------- playing a chain ----------
   void _submit(List<P> path) {
     if (!game.valid(path)) {
       sfx.bad();
+      Sfx.buzz(0);
       shake.forward(from: 0);
       final min = minLen(level);
       if (path.length < min) {
-        toast('Нужно минимум $min плитки');
+        toast(tr('Нужно минимум $min плитки', 'At least $min tiles needed'));
       } else {
+        final v = game.running(path), t = level.target;
         toast(switch (level.rule) {
-          Rule.ladder => 'Цифры должны идти подряд: 3-4-5 или 7-6-5',
-          Rule.sum => 'Сумма ${game.running(path)}, а нужно ${level.target}',
-          Rule.prod => 'Произведение ${game.running(path)}, а нужно ${level.target}',
-          Rule.mult => '${game.running(path)} не делится на ${level.target}',
+          Rule.ladder => tr('Цифры должны идти подряд: 3-4-5 или 7-6-5', 'Digits must go in a row: 3-4-5 or 7-6-5'),
+          Rule.sum => tr('Сумма $v, а нужно $t', 'The sum is $v, the target is $t'),
+          Rule.prod => tr('Произведение $v, а нужно $t', 'The product is $v, the target is $t'),
+          Rule.mult => tr('$v не делится на $t', '$v does not divide by $t'),
+          Rule.alt => tr('Плюс-минус: получилось $v, а нужно $t', 'Plus-minus: got $v, need $t'),
         });
       }
       setState(() => sel = []);
       return;
     }
+    if (!freePlay) undoSnap = game.snapshot();
     final before = _snapshot();
-    final gemsBefore = game.gems;
+    final gemsBefore = game.gems, iceBefore = _iceTotal();
     final last = path.last;
     final colors = [for (final p in path) digitColors[game.board[p.r][p.c]!.v]!.$1];
     final ev = game.play(path)!;
     busy = true;
     sel = [];
+    if (tutorialOn) {
+      // the first real move ends the tutorial for good
+      save.tutorial = true;
+      _hideTutorial();
+    }
     for (var i = 0; i < path.length; i++) {
       _shards(path[i], colors[i], 6);
     }
@@ -281,16 +341,24 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
     } else {
       Sfx.buzz(1);
     }
-    const words = ['', '', '', '', 'Хорошо!', 'Отлично!', 'Супер!', 'Невероятно!'];
-    if (ev.n >= 4 || ev.blasts.isNotEmpty) _combo(ev.blasts.length > 1 ? 'Цепная реакция!' : ev.blasts.isNotEmpty ? 'Бабах!' : words[math.min(ev.n, 7)]);
+    final words = [tr('Хорошо!', 'Good!'), tr('Отлично!', 'Great!'), tr('Супер!', 'Super!'), tr('Невероятно!', 'Amazing!')];
+    if (ev.n >= 4 || ev.blasts.isNotEmpty) {
+      _combo(
+        ev.blasts.length > 1
+            ? tr('Цепная реакция!', 'Chain reaction!')
+            : ev.blasts.isNotEmpty
+            ? tr('Бабах!', 'Boom!')
+            : words[math.min(ev.n, 7) - 4],
+      );
+    }
     _afterMove(before);
     if (game.gems > gemsBefore) {
       sfx.gem();
-      toast(game.gems - gemsBefore > 1 ? 'Кристаллы на дне!' : 'Кристалл на дне!');
+      toast(game.gems - gemsBefore > 1 ? tr('Кристаллы на дне!', 'Gems at the bottom!') : tr('Кристалл на дне!', 'A gem reached the bottom!'));
     } else if (ev.bomb != null) {
-      toast('Бомба готова!');
+      toast(tr('Бомба готова!', 'Bomb ready!'));
     } else if (ev.shuffled) {
-      toast('Ходов не было — перемешали');
+      toast(tr('Ходов не было — перемешали', 'No moves left — reshuffled'));
     }
     for (final p in ev.rescued) {
       final t = game.board[p.r][p.c];
@@ -301,9 +369,9 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
       for (final p in ev.unlocked) {
         _shards(p, const Color(0xFF5B6478), 4);
       }
-      if (!game.won()) toast(ev.unlocked.length > 1 ? 'Открыто замков: ${ev.unlocked.length}' : 'Замок открыт!');
+      if (!game.won()) toast(ev.unlocked.length > 1 ? tr('Открыто замков: ${ev.unlocked.length}', 'Locks opened: ${ev.unlocked.length}') : tr('Замок открыт!', 'Lock opened!'));
     }
-    if (ev.defused > 0 && !game.won()) toast(ev.defused > 1 ? 'Бомбы обезврежены!' : 'Бомба обезврежена!');
+    if (ev.defused > 0 && !game.won()) toast(ev.defused > 1 ? tr('Бомбы обезврежены!', 'Bombs defused!') : tr('Бомба обезврежена!', 'Bomb defused!'));
     if (game.tiles.any((t) => t.timer > 0 && t.timer <= 2) && !ev.boom) sfx.tick();
     if (ev.boom) {
       Future.delayed(const Duration(milliseconds: 250), () {
@@ -316,6 +384,29 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
         quake.forward(from: 0);
       });
     }
+    // lifetime stats, today's tasks, achievements and the endless record
+    final r = Reporter()
+      ..move(
+        len: path.length,
+        blasts: ev.blasts.length,
+        x2: ev.x2,
+        ice: math.max(0, iceBefore - _iceTotal()),
+        unlocked: ev.unlocked.length,
+        gems: game.gems - gemsBefore,
+        defused: ev.defused,
+        gained: ev.gained,
+      );
+    if (endless) {
+      if (game.score > save.endless) {
+        if (endlessStart > 0 && !recordShown) {
+          recordShown = true;
+          toast(tr('Новый рекорд!', 'New record!'), important: true);
+        }
+        save.endless = game.score;
+      }
+      save.endlessChains = math.max(save.endlessChains, game.chains);
+    }
+    _report(r);
     setState(() {});
     Future.delayed(Duration(milliseconds: ev.boom ? 750 : 450), () {
       if (!mounted) return;
@@ -339,10 +430,10 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
   }
 
   Map<int, _Ghost> _snapshot() => {
-        for (var r = 0; r < N; r++)
-          for (var c = 0; c < N; c++)
-            if (game.board[r][c] != null) game.board[r][c]!.id: _Ghost(game.board[r][c]!, r, c, game.board[r][c]!.t == Kind.gem),
-      };
+    for (var r = 0; r < N; r++)
+      for (var c = 0; c < N; c++)
+        if (game.board[r][c] != null) game.board[r][c]!.id: _Ghost(game.board[r][c]!, r, c, game.board[r][c]!.t == Kind.gem),
+  };
 
   // tiles that left the board shrink away; new tiles start above their column
   void _afterMove(Map<int, _Ghost> before) {
@@ -367,32 +458,63 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
     for (final g in before.values) {
       if (!now.contains(g.t.id)) ghosts[g.t.id] = g;
     }
-    final gone = {for (final g in before.values) if (!now.contains(g.t.id)) g.t.id};
+    final gone = {
+      for (final g in before.values)
+        if (!now.contains(g.t.id)) g.t.id,
+    };
     Future.delayed(const Duration(milliseconds: 520), () {
       if (mounted) setState(() => ghosts.removeWhere((id, _) => gone.contains(id)));
     });
   }
 
   // ---------- boosters ----------
+  bool get _canUndo => !freePlay && undoSnap != null && undos > 0 && _canPlay();
+
+  // puts the board back as it was before the last chain; the tiles are simply redrawn
+  void _undo() {
+    if (!_canUndo) return;
+    game.restore(undoSnap!);
+    undoSnap = null;
+    undos--;
+    helped = true;
+    _clearHint();
+    sfx.pick(2);
+    setState(() {
+      gen++;
+      rows.clear();
+      starts.clear();
+      ghosts.clear();
+      fx.clear();
+      sel = [];
+      hammerMode = false;
+      fresh = true;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) => fresh = false);
+  }
+
   void _useHammer(Offset o) {
     final p = _cellAt(o, loose: true);
     if (p == null) return;
     final t = game.board[p.r][p.c];
     if (t == null || t.t == Kind.gem) {
-      toast('Молотком можно разбить плитку или камень');
+      toast(tr('Молотком можно разбить плитку или камень', 'The hammer breaks a tile or a stone'));
       return;
     }
     final color = t.t == Kind.stone ? const Color(0xFFA7AFBA) : digitColors[t.v]!.$1;
     final before = _snapshot();
+    final iceBefore = _iceTotal(), gemsBefore = game.gems, defusedBefore = game.defused;
     if (!game.hammer(p.r, p.c)) return;
     hammers--;
     hammerMode = false;
+    undoSnap = null;
+    helped = true;
     sfx.hammer();
     Sfx.buzz(2);
     _shards(p, color, 10);
     _blast(p);
     quake.forward(from: 0);
     _afterMove(before);
+    _report(Reporter()..move(ice: math.max(0, iceBefore - _iceTotal()), gems: game.gems - gemsBefore, defused: game.defused - defusedBefore));
     setState(() {});
     if (game.won()) {
       busy = true;
@@ -409,11 +531,12 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
     if (hammerMode) return setState(() => hammerMode = false);
     if (hammers == 0) return;
     _clearHint();
+    _hideTutorial();
     setState(() {
       sel = [];
       hammerMode = true;
     });
-    toast('Нажмите на плитку или камень');
+    toast(tr('Нажмите на плитку или камень', 'Tap a tile or a stone'));
   }
 
   void _shuffle() {
@@ -421,6 +544,8 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
     _clearHint();
     game.shuffle();
     shuffles--;
+    undoSnap = null;
+    helped = true;
     sfx.ok(4);
     for (final t in game.tiles) {
       flips[t.id] = (flips[t.id] ?? 0) + 1;
@@ -429,15 +554,27 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
       sel = [];
       hammerMode = false;
     });
+    if (tut.isNotEmpty) _showTutorial(); // the old path is gone
   }
 
+  // the level's own hints go first, then the bonus ones from streaks and tasks
+  int get hintsLeft => hints + save.bonusHints;
+
   void _hint() {
-    if (hints == 0 || !_canPlay()) return;
+    if (hintsLeft == 0 || !_canPlay()) return;
     final p = bestChain(game);
     if (p == null) return;
     hintTimer?.cancel();
+    _hideTutorial();
     setState(() {
-      hints--;
+      if (hints > 0) {
+        hints--;
+      } else {
+        save.bonusHints--;
+        save.store();
+      }
+      hintsUsed++;
+      helped = true;
       hint = p;
     });
     hintTimer = Timer(const Duration(milliseconds: 2600), _clearHint);
@@ -478,102 +615,170 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
   // ---------- drawing ----------
   @override
   Widget build(BuildContext context) {
+    watchPrefs(context);
     final goals = game.goals();
-    return Scaffold(
-      backgroundColor: th.bg,
-      body: Stack(children: [
-        Positioned.fill(child: CustomPaint(painter: PatternPainter(th.pattern))),
-        SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
-            child: Column(children: [
-              _header(),
-              const SizedBox(height: 10),
-              _ruleBar(),
-              const SizedBox(height: 10),
-              Wrap(alignment: WrapAlignment.center, spacing: 8, runSpacing: 6, children: [
-                for (final g in goals) _goalChip(g),
-                if (mode == Mode.marathon) _chip(goalIcon(const GoalState(GoalKind.score, done: false), 26), 'рекорд ${save.marathon}', false),
-              ]),
-              const SizedBox(height: 10),
-              Expanded(child: LayoutBuilder(builder: (context, box) {
-                cell = (math.min(box.maxWidth - 16, box.maxHeight - 16) / N).floorToDouble().clamp(30, 72);
-                return Center(child: _board());
-              })),
-              const SizedBox(height: 10),
-              _tools(),
-            ]),
-          ),
-        ),
-        // the toast at the top
-        Positioned(
-          top: MediaQuery.of(context).padding.top + 10,
-          left: 0,
-          right: 0,
-          child: IgnorePointer(
-            child: AnimatedOpacity(
-              opacity: toastText == null ? 0 : 1,
-              duration: const Duration(milliseconds: 200),
-              child: Center(
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 11),
-                  decoration: BoxDecoration(color: th.dark ? const Color(0xFF0D1019) : const Color(0xFF1F2433), borderRadius: BorderRadius.circular(14)),
-                  child: Text(toastText ?? '', style: nunito(15, weight: 900, color: Colors.white)),
+    // leaving endless mode shows the result first, with a way to put it on the leaderboard
+    return PopScope(
+      canPop: !endless || game.chains == 0 || leaving,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _endlessEnd();
+      },
+      child: Scaffold(
+        backgroundColor: th.bg,
+        body: Stack(
+          children: [
+            Positioned.fill(child: CustomPaint(painter: PatternPainter(th.pattern, th.patternFade))),
+            SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+                child: Column(
+                  children: [
+                    _header(),
+                    const SizedBox(height: 10),
+                    _ruleBar(),
+                    const SizedBox(height: 10),
+                    Wrap(
+                      alignment: WrapAlignment.center,
+                      spacing: 8,
+                      runSpacing: 6,
+                      children: [
+                        for (final g in goals) _goalChip(g),
+                        if (freePlay)
+                          _chip(
+                            goalIcon(const GoalState(GoalKind.score, done: false), 26),
+                            tr('рекорд ${endless ? endlessStart : save.marathon}', 'record ${endless ? endlessStart : save.marathon}'),
+                            false,
+                          ),
+                        if (endless) _chip(Icon(Icons.link_rounded, size: 24, color: th.muted), count(game.chains, 'цепочка', 'цепочки', 'цепочек', 'chain', 'chains'), false),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Expanded(
+                      child: LayoutBuilder(
+                        builder: (context, box) {
+                          cell = (math.min(box.maxWidth - 16, box.maxHeight - 16) / N).floorToDouble().clamp(30, 72);
+                          return Center(child: _board());
+                        },
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    _tools(),
+                  ],
                 ),
               ),
             ),
-          ),
+          ],
         ),
-      ]),
+      ),
     );
   }
 
+  bool leaving = false, endCardOpen = false;
+  Future<void> _endlessEnd() async {
+    if (busy || endCardOpen) return;
+    endCardOpen = true;
+    final a = await showCard(context, th, endlessEnd(context, th, game.score, game.chains));
+    endCardOpen = false;
+    if (!mounted) return;
+    if (a == 'again') _restart();
+    if (a == 'menu') {
+      setState(() => leaving = true);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) Navigator.of(context).pop();
+      });
+    }
+  }
+
   Widget _header() {
-    final title = switch (mode) { Mode.marathon => 'Марафон', Mode.daily => 'Задача дня · ${level.n}', Mode.level => 'Уровень ${level.n}' };
-    final sub = mode == Mode.marathon ? 'Рекорд: ${save.marathon}' : 'Глава ${level.chapter + 1} · ${chapters[level.chapter].name}';
-    final subColor = th.dark ? (level.chapter == 9 ? gold : const Color(0xFFC3CADB)) : Color.lerp(chColors[level.chapter], Colors.black, .15)!;
-    return Row(children: [
-      Chunky(
-        onTap: () => Navigator.of(context).maybePop(),
-        face: th.card,
-        edge: th.line,
-        radius: 14,
-        depth: 3,
-        padding: const EdgeInsets.all(11),
-        border: Border.all(color: th.line, width: 2),
-        child: Icon(Icons.arrow_back_rounded, color: th.ink, size: 22),
-      ),
-      const SizedBox(width: 10),
-      Expanded(
-        flex: 13,
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: nunito(12.5, weight: 700, color: subColor)),
-          Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: nunito(19, weight: 900, color: th.ink)),
-        ]),
-      ),
-      Expanded(
-        flex: 10,
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 6),
-          decoration: chunky(th.card, th.line, radius: 14, depth: 3, border: Border.all(color: th.line, width: 2)),
-          child: Column(children: [
-            Text('ОЧКИ', style: nunito(10.5, weight: 800, color: th.muted, spacing: .8)),
-            TweenAnimationBuilder<double>(
-              key: ValueKey(game.score),
-              tween: Tween(begin: 1.25, end: 1),
-              duration: const Duration(milliseconds: 300),
-              builder: (_, s, child) => Transform.scale(scale: s, child: child),
-              child: Text('${game.score}', style: nunito(19, weight: 900, color: th.ink, height: 1.1)),
-            ),
-          ]),
+    final title = switch (mode) {
+      Mode.marathon => tr('Марафон', 'Marathon'),
+      Mode.endless => tr('Бесконечная игра', 'Endless'),
+      Mode.daily => '${tr('Задача дня', 'Daily puzzle')} · ${level.n}',
+      Mode.level => tr('Уровень ${level.n}', 'Level ${level.n}'),
+    };
+    final sub = switch (mode) {
+      Mode.marathon => tr('Рекорд: ${save.marathon}', 'Record: ${save.marathon}'),
+      Mode.endless => tr('Рекорд: ${save.endless}', 'Record: ${save.endless}'),
+      _ => tr('Глава ${level.chapter + 1} · ${chName(level.chapter)}', 'Chapter ${level.chapter + 1} · ${chName(level.chapter)}'),
+    };
+    return Row(
+      children: [
+        Chunky(
+          onTap: () => Navigator.of(context).maybePop(),
+          face: th.card,
+          edge: th.line,
+          radius: 14,
+          depth: 3,
+          padding: const EdgeInsets.all(11),
+          border: Border.all(color: th.line, width: 2),
+          child: Icon(Icons.arrow_back_rounded, color: th.ink, size: 22),
         ),
-      ),
-      const SizedBox(width: 8),
-      _movesRing(),
-    ]);
+        const SizedBox(width: 10),
+        Expanded(
+          flex: 13,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                sub,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: nunito(12.5, weight: 700, color: accentInk(th)),
+              ),
+              // long titles ("Бесконечная игра") shrink instead of being cut
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(title, maxLines: 1, style: nunito(19, weight: 900, color: th.ink)),
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          flex: 10,
+          child: Container(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            decoration: chunky(th.card, th.line, radius: 14, depth: 3, border: Border.all(color: th.line, width: 2)),
+            child: Column(
+              children: [
+                Text(tr('ОЧКИ', 'POINTS'), style: nunito(10.5, weight: 800, color: th.muted, spacing: .8)),
+                TweenAnimationBuilder<double>(
+                  key: ValueKey(game.score),
+                  tween: Tween(begin: 1.25, end: 1),
+                  duration: const Duration(milliseconds: 300),
+                  builder: (_, s, child) => Transform.scale(scale: s, child: child),
+                  child: Text('${game.score}', style: nunito(19, weight: 900, color: th.ink, height: 1.1)),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        _movesRing(),
+      ],
+    );
   }
 
   Widget _movesRing() {
+    if (endless) {
+      // no moves to count: the ring shows the stage and fills up towards the next one
+      return SizedBox(
+        width: 62,
+        height: 62,
+        child: CustomPaint(
+          painter: RingPainter((game.chains % 10) / 10, const Color(0xFF14B8A6), th.line, th.card),
+          child: Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text('∞', style: nunito(22, weight: 900, color: th.ink, height: 1)),
+                Text(tr('этап ${game.stage()}', 'stage ${game.stage()}'), style: nunito(9.5, weight: 800, color: th.muted, height: 1.1)),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
     final low = game.moves <= 3 && !game.won();
     return SizedBox(
       width: 62,
@@ -581,10 +786,13 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
       child: CustomPaint(
         painter: RingPainter(game.moves / level.moves, low ? acc : ok, th.line, th.card),
         child: Center(
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Text('${game.moves}', style: nunito(22, weight: 900, color: low ? acc : th.ink, height: 1)),
-            Text('ходов', style: nunito(9.5, weight: 800, color: th.muted, height: 1.1)),
-          ]),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text('${game.moves}', style: nunito(22, weight: 900, color: low ? acc : th.ink, height: 1)),
+              Text(isEn ? (game.moves == 1 ? 'move' : 'moves') : ruPlural(game.moves, 'ход', 'хода', 'ходов'), style: nunito(9.5, weight: 800, color: th.muted, height: 1.1)),
+            ],
+          ),
         ),
       ),
     );
@@ -599,13 +807,13 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
     if (sel.isNotEmpty) {
       final v = game.running(sel), t = level.target;
       run = '$v';
-      if (level.rule == Rule.mult) small = v % t != 0 ? 'ост. ${v % t}' : 'делится';
-      if (level.rule == Rule.ladder) small = 'из $t+';
+      if (level.rule == Rule.mult) small = v % t != 0 ? tr('ост. ${v % t}', 'rem. ${v % t}') : tr('делится', 'divides');
+      if (level.rule == Rule.ladder) small = tr('из $t+', 'of $t+');
       over = switch (level.rule) {
         Rule.sum => v > t,
         Rule.prod => v > t || t % v != 0,
         Rule.ladder => !_ladderSoFar(vals),
-        Rule.mult => false,
+        Rule.mult || Rule.alt => false, // any next digit can still fix these
       };
     }
     return AnimatedBuilder(
@@ -614,59 +822,85 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
       child: Container(
         padding: const EdgeInsets.fromLTRB(8, 8, 12, 8),
         decoration: chunky(th.card, th.line, radius: 20, border: Border.all(color: th.line, width: 2)),
-        child: Row(children: [
-          Stack(clipBehavior: Clip.none, children: [
-            TweenAnimationBuilder<double>(
-              key: ValueKey(level.target),
-              tween: Tween(begin: mode == Mode.marathon ? 1.35 : 1, end: 1),
-              duration: const Duration(milliseconds: 400),
-              builder: (_, s, child) => Transform.scale(scale: s, child: child),
+        child: Row(
+          children: [
+            Stack(
+              clipBehavior: Clip.none,
+              children: [
+                TweenAnimationBuilder<double>(
+                  key: ValueKey(level.target),
+                  tween: Tween(begin: freePlay ? 1.35 : 1, end: 1),
+                  duration: const Duration(milliseconds: 400),
+                  builder: (_, s, child) => Transform.scale(scale: s, child: child),
+                  child: Container(
+                    constraints: const BoxConstraints(minWidth: 58),
+                    height: 58,
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    alignment: Alignment.center,
+                    decoration: chunky(chColors[ci], darker(chColors[ci]), radius: 16),
+                    child: Text('${level.target}', style: nunito(27, weight: 900, color: chText(ci))),
+                  ),
+                ),
+                Positioned(
+                  top: -8,
+                  right: -8,
+                  child: Container(
+                    width: 26,
+                    height: 26,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: th.dark ? const Color(0xFF0D1019) : const Color(0xFF1F2433),
+                      shape: BoxShape.circle,
+                      border: Border.all(color: th.card, width: 2),
+                    ),
+                    child: Text(rules[level.rule]!.op, style: nunito(14, weight: 900, color: Colors.white)),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(ruleTitleOf(level), style: nunito(16.5, weight: 900, color: th.ink)),
+                  Text(ruleDesc(level.rule, level.target), style: nunito(13.5, weight: 700, color: th.muted)),
+                ],
+              ),
+            ),
+            AnimatedOpacity(
+              opacity: run == null ? 0 : 1,
+              duration: const Duration(milliseconds: 120),
               child: Container(
                 constraints: const BoxConstraints(minWidth: 58),
-                height: 58,
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-                alignment: Alignment.center,
-                decoration: chunky(chColors[ci], darker(chColors[ci]), radius: 16),
-                child: Text('${level.target}', style: nunito(27, weight: 900, color: chText(ci))),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                decoration: BoxDecoration(
+                  color: okNow
+                      ? ok
+                      : over
+                      ? acc
+                      : th.bg,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: okNow
+                        ? ok
+                        : over
+                        ? acc
+                        : th.line,
+                    width: 2,
+                  ),
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(run ?? '0', style: nunito(20, weight: 900, color: okNow || over ? Colors.white : th.ink, height: 1.1)),
+                    if (small != null) Text(small, style: nunito(10, weight: 800, color: okNow || over ? Colors.white : th.muted)),
+                  ],
+                ),
               ),
             ),
-            Positioned(
-              top: -8,
-              right: -8,
-              child: Container(
-                width: 26,
-                height: 26,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(color: th.dark ? const Color(0xFF0D1019) : const Color(0xFF1F2433), shape: BoxShape.circle, border: Border.all(color: th.card, width: 2)),
-                child: Text(rules[level.rule]!.op, style: nunito(14, weight: 900, color: Colors.white)),
-              ),
-            ),
-          ]),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(ruleTitle(level), style: nunito(16.5, weight: 900, color: th.ink)),
-              Text(rules[level.rule]!.desc(level.target), style: nunito(13.5, weight: 700, color: th.muted)),
-            ]),
-          ),
-          AnimatedOpacity(
-            opacity: run == null ? 0 : 1,
-            duration: const Duration(milliseconds: 120),
-            child: Container(
-              constraints: const BoxConstraints(minWidth: 58),
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-              decoration: BoxDecoration(
-                color: okNow ? ok : over ? acc : th.bg,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: okNow ? ok : over ? acc : th.line, width: 2),
-              ),
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                Text(run ?? '0', style: nunito(20, weight: 900, color: okNow || over ? Colors.white : th.ink, height: 1.1)),
-                if (small != null) Text(small, style: nunito(10, weight: 800, color: okNow || over ? Colors.white : th.muted)),
-              ]),
-            ),
-          ),
-        ]),
+          ],
+        ),
       ),
     );
   }
@@ -682,67 +916,100 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
   }
 
   Widget _chip(Widget icon, String text, bool done) => AnimatedContainer(
-        duration: const Duration(milliseconds: 300),
-        padding: const EdgeInsets.fromLTRB(5, 5, 13, 5),
-        decoration: BoxDecoration(
-          color: done ? (th.dark ? ok.withValues(alpha: .18) : const Color(0xFFE3F8EC)) : th.card,
-          borderRadius: BorderRadius.circular(99),
-          border: Border.all(color: done ? ok : th.line, width: 2),
-        ),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          icon,
-          const SizedBox(width: 8),
-          Text(done ? '$text ✓' : text, style: nunito(15.5, weight: 900, color: done ? (th.dark ? const Color(0xFF7BE3A8) : okD) : th.ink)),
-        ]),
-      );
+    duration: const Duration(milliseconds: 300),
+    padding: const EdgeInsets.fromLTRB(5, 5, 13, 5),
+    decoration: BoxDecoration(
+      color: done ? (th.dark ? ok.withValues(alpha: .18) : const Color(0xFFE3F8EC)) : th.card,
+      borderRadius: BorderRadius.circular(99),
+      border: Border.all(color: done ? ok : th.line, width: 2),
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        icon,
+        const SizedBox(width: 8),
+        Text(done ? '$text ✓' : text, style: nunito(15.5, weight: 900, color: done ? (th.dark ? const Color(0xFF7BE3A8) : okD) : th.ink)),
+      ],
+    ),
+  );
 
   Widget _goalChip(GoalState g) => _chip(goalIcon(g, 28), goalText(g), g.done);
 
   Widget _tools() {
-    Widget tool(Widget icon, VoidCallback? onTap, {int? badge, bool active = false}) => Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4),
-          child: Stack(clipBehavior: Clip.none, children: [
-            Chunky(
-              onTap: onTap,
-              face: active ? gold : th.card,
-              edge: active ? goldD : th.line,
-              radius: 14,
-              depth: 4,
-              padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
-              border: Border.all(color: active ? goldD : th.line, width: 2),
-              child: SizedBox(width: 24, height: 24, child: Center(child: icon)),
-            ),
-            if (badge != null)
-              Positioned(
-                top: -8,
-                right: -8,
-                child: Container(
-                  constraints: const BoxConstraints(minWidth: 21),
-                  height: 21,
-                  padding: const EdgeInsets.symmetric(horizontal: 5),
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(color: gold, borderRadius: BorderRadius.circular(99), border: Border.all(color: th.bg, width: 2)),
-                  child: Text('$badge', style: nunito(11.5, weight: 900, color: const Color(0xFF5A3F00))),
-                ),
-              ),
-          ]),
+    final list = <(Widget, VoidCallback?, int?, bool)>[
+      (Icon(Icons.lightbulb_rounded, color: th.ink, size: 24), hintsLeft > 0 ? _hint : null, hintsLeft, false),
+      (Icon(Icons.gavel_rounded, color: th.ink, size: 24), hammers > 0 || hammerMode ? _toggleHammer : null, hammers, hammerMode),
+      (Icon(Icons.shuffle_rounded, color: th.ink, size: 24), shuffles > 0 ? _shuffle : null, shuffles, false),
+      if (!freePlay) (Text('↶', style: nunito(24, weight: 900, color: th.ink, height: 1)), _canUndo ? _undo : null, undos, false),
+      (
+        Text('?', style: nunito(21, weight: 900, color: th.ink)),
+        () {
+          showCard(context, th, rulesCard(context, th, level.chapter));
+        },
+        null,
+        false,
+      ),
+      (Icon(Icons.settings_rounded, color: th.ink, size: 24), _settings, null, false),
+      (
+        Icon(Icons.refresh_rounded, color: th.ink, size: 24),
+        () {
+          if (!busy) _restart();
+        },
+        null,
+        false,
+      ),
+    ];
+    return LayoutBuilder(
+      builder: (context, box) {
+        // all the buttons fit in one row on a narrow phone
+        const gap = 7.0;
+        final w = math.min(54.0, (box.maxWidth - gap * (list.length - 1)) / list.length);
+        return Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            for (var i = 0; i < list.length; i++) ...[if (i > 0) const SizedBox(width: gap), _tool(list[i].$1, list[i].$2, w, badge: list[i].$3, active: list[i].$4)],
+          ],
         );
-    Icon ic(IconData d) => Icon(d, color: th.ink, size: 24);
-    return Wrap(alignment: WrapAlignment.center, runSpacing: 10, children: [
-      tool(ic(Icons.lightbulb_rounded), hints > 0 ? _hint : null, badge: hints),
-      tool(ic(Icons.gavel_rounded), hammers > 0 || hammerMode ? _toggleHammer : null, badge: hammers, active: hammerMode),
-      tool(ic(Icons.shuffle_rounded), shuffles > 0 ? _shuffle : null, badge: shuffles),
-      tool(Text('?', style: nunito(21, weight: 900, color: th.ink)), () => showCard(context, th, rulesCard(context, th, level.chapter))),
-      tool(ic(save.sound ? Icons.volume_up_rounded : Icons.volume_off_rounded), () {
-        setState(() => save.sound = sfx.on = !save.sound);
-        save.store();
-        if (save.sound) sfx.pick(3);
-      }),
-      tool(ic(Icons.refresh_rounded), () {
-        if (!busy) _restart();
-      }),
-    ]);
+      },
+    );
   }
+
+  Widget _tool(Widget icon, VoidCallback? onTap, double w, {int? badge, bool active = false}) => Stack(
+    clipBehavior: Clip.none,
+    children: [
+      Chunky(
+        onTap: onTap,
+        face: active ? gold : th.card,
+        edge: active ? goldD : th.line,
+        radius: 14,
+        depth: 4,
+        padding: EdgeInsets.zero,
+        border: Border.all(color: active ? goldD : th.line, width: 2),
+        child: SizedBox(
+          width: w - 4,
+          height: 44 - 4,
+          child: Center(child: icon),
+        ),
+      ),
+      if (badge != null)
+        Positioned(
+          top: -8,
+          right: -6,
+          child: Container(
+            constraints: const BoxConstraints(minWidth: 21),
+            height: 21,
+            padding: const EdgeInsets.symmetric(horizontal: 5),
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: gold,
+              borderRadius: BorderRadius.circular(99),
+              border: Border.all(color: th.bg, width: 2),
+            ),
+            child: Text('$badge', style: nunito(11.5, weight: 900, color: const Color(0xFF5A3F00))),
+          ),
+        ),
+    ],
+  );
 
   Widget _board() {
     final size = cell * N;
@@ -752,14 +1019,16 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
     final children = <Widget>[];
     // ghosts of tiles that just left
     for (final g in ghosts.values) {
-      children.add(Positioned(
-        key: ValueKey('g$gen-${g.t.id}'),
-        left: g.c * cell,
-        top: g.r * cell,
-        width: cell,
-        height: cell,
-        child: GhostTile(tile: g.t, size: cell, gem: g.gem),
-      ));
+      children.add(
+        Positioned(
+          key: ValueKey('g$gen-${g.t.id}'),
+          left: g.c * cell,
+          top: g.r * cell,
+          width: cell,
+          height: cell,
+          child: GhostTile(tile: g.t, size: cell, gem: g.gem),
+        ),
+      );
     }
     for (var r = 0; r < N; r++) {
       for (var c = 0; c < N; c++) {
@@ -769,20 +1038,22 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
         final from = rows[t.id]?.toDouble() ?? starts.remove(t.id) ?? r.toDouble();
         final born = !fresh && !rows.containsKey(t.id) && from == r.toDouble();
         rows[t.id] = r;
-        children.add(FallingTile(
-          key: ValueKey('$gen-${t.id}'),
-          tile: t,
-          col: c,
-          row: r.toDouble(),
-          start: fresh ? r.toDouble() : from,
-          cell: cell,
-          born: born,
-          flip: flips[t.id] ?? 0,
-          selected: selSet.contains(p),
-          good: good,
-          hint: hintSet.contains(p),
-          wobble: hammerMode && t.t != Kind.gem,
-        ));
+        children.add(
+          FallingTile(
+            key: ValueKey('$gen-${t.id}'),
+            tile: t,
+            col: c,
+            row: r.toDouble(),
+            start: fresh ? r.toDouble() : from,
+            cell: cell,
+            born: born,
+            flip: flips[t.id] ?? 0,
+            selected: selSet.contains(p),
+            good: good,
+            hint: hintSet.contains(p),
+            wobble: hammerMode && t.t != Kind.gem,
+          ),
+        );
       }
     }
     rows.removeWhere((id, _) => !game.tiles.any((t) => t.id == id));
@@ -792,15 +1063,28 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
       height: size + 20,
       decoration: BoxDecoration(
         color: hazard ? null : th.card,
-        gradient: hazard ? const LinearGradient(colors: [Color(0xFFFF8A1F), Color(0xFFFF8A1F), Color(0xFF2B2F3A), Color(0xFF2B2F3A)], stops: [0, .5, .5, 1], begin: Alignment(-1, -1), end: Alignment(-.88, -.88), tileMode: TileMode.repeated) : null,
+        gradient: hazard
+            ? LinearGradient(
+                colors: [const Color(0xFFFF8A1F), const Color(0xFFFF8A1F), th.frameD, th.frameD],
+                stops: const [0, .5, .5, 1],
+                begin: const Alignment(-1, -1),
+                end: const Alignment(-.88, -.88),
+                tileMode: TileMode.repeated,
+              )
+            : null,
         borderRadius: th.frameRadius,
         border: hazard ? null : Border.all(color: th.frame, width: th.frameWidth),
         boxShadow: [
           BoxShadow(color: th.frameD, offset: const Offset(0, 5)),
-          if (level.chapter == 9) BoxShadow(color: gold.withValues(alpha: .18), blurRadius: 40),
+          if (level.chapter == 10) BoxShadow(color: gold.withValues(alpha: .18), blurRadius: 40),
         ],
       ),
-      child: hazard ? Container(margin: const EdgeInsets.all(7), decoration: BoxDecoration(color: th.card, borderRadius: BorderRadius.circular(18))) : null,
+      child: hazard
+          ? Container(
+              margin: const EdgeInsets.all(7),
+              decoration: BoxDecoration(color: th.card, borderRadius: BorderRadius.circular(18)),
+            )
+          : null,
     );
     return AnimatedBuilder(
       animation: Listenable.merge([quake, shake]),
@@ -812,53 +1096,174 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
       child: SizedBox(
         width: size + 20,
         height: size + 20,
-        child: Stack(clipBehavior: Clip.none, children: [
-          frame,
-          Positioned(
-            left: 10,
-            top: 10,
-            width: size,
-            height: size,
-            child: Listener(
-              behavior: HitTestBehavior.opaque,
-              onPointerDown: (e) => _down(e.localPosition),
-              onPointerMove: (e) => _move(e.localPosition),
-              onPointerUp: (_) => _up(),
-              onPointerCancel: (_) => setState(() => sel = []),
-              child: Stack(clipBehavior: Clip.none, children: [
-                // empty cell dots
-                Positioned.fill(child: CustomPaint(painter: DotsPainter(cell, th.bg))),
-                // clip falling tiles, with room for the badges on edge tiles
-                Positioned(
-                  left: -8,
-                  top: -8,
-                  right: -8,
-                  bottom: 0,
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(18),
-                    child: Padding(padding: const EdgeInsets.fromLTRB(8, 8, 8, 0), child: Stack(clipBehavior: Clip.none, children: children)),
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            frame,
+            Positioned(
+              left: 10,
+              top: 10,
+              width: size,
+              height: size,
+              child: Listener(
+                behavior: HitTestBehavior.opaque,
+                onPointerDown: (e) => _down(e.localPosition),
+                onPointerMove: (e) => _move(e.localPosition),
+                onPointerUp: (_) => _up(),
+                onPointerCancel: (_) => setState(() => sel = []),
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    // empty cell dots
+                    Positioned.fill(child: CustomPaint(painter: DotsPainter(cell, th.bg))),
+                    // clip falling tiles, with room for the badges on edge tiles
+                    Positioned(
+                      left: -8,
+                      top: -8,
+                      right: -8,
+                      bottom: 0,
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(18),
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
+                          child: Stack(clipBehavior: Clip.none, children: children),
+                        ),
+                      ),
+                    ),
+                    // ice over the tiles: the digit stays visible
+                    for (var r = 0; r < N; r++)
+                      for (var c = 0; c < N; c++)
+                        if (game.ice[r][c] > 0)
+                          Positioned(
+                            left: c * cell + 3,
+                            top: r * cell + 3,
+                            width: cell - 6,
+                            height: cell - 10,
+                            child: IgnorePointer(child: CustomPaint(painter: IcePainter(game.ice[r][c]))),
+                          ),
+                    Positioned.fill(
+                      child: IgnorePointer(child: CustomPaint(painter: ChainPainter(sel, cell, good, th.ink))),
+                    ),
+                    ...fx,
+                    if (tut.isNotEmpty)
+                      Positioned.fill(
+                        child: IgnorePointer(
+                          child: TutorialHand(key: ValueKey(tut.map((p) => p.hashCode).join(',')), path: tut, cell: cell),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+            if (tut.isNotEmpty)
+              Positioned(
+                left: 0,
+                right: 0,
+                top: -15,
+                child: IgnorePointer(
+                  child: Center(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF1F2433),
+                        borderRadius: BorderRadius.circular(99),
+                        border: Border.all(color: th.card, width: 2),
+                      ),
+                      child: Text(tr('Проведите пальцем по этим плиткам', 'Slide your finger over these tiles'), style: nunito(13, weight: 900, color: Colors.white)),
+                    ),
                   ),
                 ),
-                // ice over the tiles: the digit stays visible
-                for (var r = 0; r < N; r++)
-                  for (var c = 0; c < N; c++)
-                    if (game.ice[r][c] > 0)
-                      Positioned(
-                        left: c * cell + 3,
-                        top: r * cell + 3,
-                        width: cell - 6,
-                        height: cell - 10,
-                        child: IgnorePointer(child: CustomPaint(painter: IcePainter(game.ice[r][c]))),
-                      ),
-                Positioned.fill(child: IgnorePointer(child: CustomPaint(painter: ChainPainter(sel, cell, good, th.ink)))),
-                ...fx,
-              ]),
-            ),
-          ),
-        ]),
+              ),
+          ],
+        ),
       ),
     );
   }
+}
+
+// ---------- the tutorial: a finger slides along the chain, over and over ----------
+class TutorialHand extends StatefulWidget {
+  final List<P> path;
+  final double cell;
+  const TutorialHand({super.key, required this.path, required this.cell});
+  @override
+  State<TutorialHand> createState() => _TutorialHandState();
+}
+
+class _TutorialHandState extends State<TutorialHand> with SingleTickerProviderStateMixin {
+  late final c = AnimationController(vsync: this, duration: const Duration(milliseconds: 1800))..repeat();
+  @override
+  void dispose() {
+    c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cell = widget.cell, pts = [for (final p in widget.path) Offset((p.c + .5) * cell, (p.r + .5) * cell)];
+    return AnimatedBuilder(
+      animation: c,
+      builder: (_, _) {
+        // 0–.15 press on the first tile, .15–.8 slide, .8–1 lift and fade
+        final t = c.value, k = ((t - .15) / .65).clamp(0.0, 1.0) * (pts.length - 1);
+        final i = k.floor().clamp(0, pts.length - 2), at = Offset.lerp(pts[i], pts[i + 1], Curves.easeInOut.transform(k - i))!;
+        final opacity = t < .1
+            ? t / .1
+            : t > .85
+            ? (1 - (t - .85) / .15)
+            : 1.0;
+        final press = t < .15 ? 1 - t / .15 * .15 : .85;
+        final done = (k.ceil()).clamp(0, pts.length - 1);
+        return Stack(
+          clipBehavior: Clip.none,
+          children: [
+            // the trail so far
+            CustomPaint(size: Size.infinite, painter: _TrailPainter([...pts.take(done), at], cell, opacity)),
+            Positioned(
+              left: at.dx - cell * .28,
+              top: at.dy - cell * .08,
+              child: Opacity(
+                opacity: opacity.clamp(0, 1),
+                child: Transform.scale(
+                  scale: press,
+                  alignment: Alignment.topCenter,
+                  child: Text(
+                    '👆',
+                    style: TextStyle(
+                      fontSize: cell * .62,
+                      shadows: const [Shadow(color: Color(0x66000000), blurRadius: 6, offset: Offset(0, 2))],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _TrailPainter extends CustomPainter {
+  final List<Offset> pts;
+  final double cell, opacity;
+  _TrailPainter(this.pts, this.cell, this.opacity);
+  @override
+  void paint(Canvas canvas, Size s) {
+    if (pts.length < 2) return;
+    canvas.drawPath(
+      Path()..addPolygon(pts, false),
+      Paint()
+        ..color = Colors.white.withValues(alpha: .75 * opacity.clamp(0, 1))
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = cell * .16
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_TrailPainter o) => true;
 }
 
 // ---------- painters and animated pieces ----------
@@ -932,7 +1337,20 @@ class FallingTile extends StatefulWidget {
   final int col, flip;
   final double row, start, cell;
   final bool born, selected, good, hint, wobble;
-  const FallingTile({super.key, required this.tile, required this.col, required this.row, required this.start, required this.cell, this.born = false, this.flip = 0, this.selected = false, this.good = false, this.hint = false, this.wobble = false});
+  const FallingTile({
+    super.key,
+    required this.tile,
+    required this.col,
+    required this.row,
+    required this.start,
+    required this.cell,
+    this.born = false,
+    this.flip = 0,
+    this.selected = false,
+    this.good = false,
+    this.hint = false,
+    this.wobble = false,
+  });
   @override
   State<FallingTile> createState() => _FallingTileState();
 }
@@ -956,7 +1374,11 @@ class _FallingTileState extends State<FallingTile> with TickerProviderStateMixin
 
   void _loops() {
     widget.wobble ? wob.repeat() : wob.stop();
-    widget.hint ? hintC.repeat(reverse: true) : (hintC..stop()..value = 0);
+    widget.hint
+        ? hintC.repeat(reverse: true)
+        : (hintC
+            ..stop()
+            ..value = 0);
   }
 
   void _go() {
@@ -1043,7 +1465,10 @@ class GhostTile extends StatefulWidget {
 }
 
 class _GhostTileState extends State<GhostTile> with SingleTickerProviderStateMixin {
-  late final c = AnimationController(vsync: this, duration: Duration(milliseconds: widget.gem ? 480 : 220))..forward();
+  late final c = AnimationController(
+    vsync: this,
+    duration: Duration(milliseconds: widget.gem ? 480 : 220),
+  )..forward();
   @override
   void dispose() {
     c.dispose();
@@ -1052,16 +1477,16 @@ class _GhostTileState extends State<GhostTile> with SingleTickerProviderStateMix
 
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
-        animation: c,
-        builder: (_, child) => Opacity(
-          opacity: (1 - c.value).clamp(0, 1),
-          child: Transform.translate(
-            offset: Offset(0, widget.gem ? c.value * 30 : 0),
-            child: Transform.scale(scale: widget.gem ? 1 + c.value * .6 : 1 - c.value * .8, child: child),
-          ),
-        ),
-        child: TileFace(widget.tile, widget.size),
-      );
+    animation: c,
+    builder: (_, child) => Opacity(
+      opacity: (1 - c.value).clamp(0, 1),
+      child: Transform.translate(
+        offset: Offset(0, widget.gem ? c.value * 30 : 0),
+        child: Transform.scale(scale: widget.gem ? 1 + c.value * .6 : 1 - c.value * .8, child: child),
+      ),
+    ),
+    child: TileFace(widget.tile, widget.size),
+  );
 }
 
 abstract class _OneShot extends StatefulWidget {
@@ -1074,10 +1499,14 @@ abstract class _OneShot extends StatefulWidget {
 }
 
 class _OneShotState extends State<_OneShot> with SingleTickerProviderStateMixin {
-  late final c = AnimationController(vsync: this, duration: Duration(milliseconds: widget.ms))
-    ..forward().whenComplete(() {
-      if (mounted) widget.done();
-    });
+  late final c =
+      AnimationController(
+          vsync: this,
+          duration: Duration(milliseconds: widget.ms),
+        )
+        ..forward().whenComplete(() {
+          if (mounted) widget.done();
+        });
   @override
   void dispose() {
     c.dispose();
@@ -1102,7 +1531,17 @@ class Shard extends _OneShot {
       top: p.dy - 5,
       child: Opacity(
         opacity: 1 - t,
-        child: Transform.rotate(angle: spin * e, child: Transform.scale(scale: 1 - t * .7, child: Container(width: 10, height: 10, decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(3))))),
+        child: Transform.rotate(
+          angle: spin * e,
+          child: Transform.scale(
+            scale: 1 - t * .7,
+            child: Container(
+              width: 10,
+              height: 10,
+              decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(3)),
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -1126,10 +1565,28 @@ class FloatText extends _OneShot {
         opacity: t > .6 ? (1 - (t - .6) / .4) : 1,
         child: Transform.scale(
           scale: scale,
-          child: Stack(children: [
-            Text(text, textAlign: TextAlign.center, style: style.copyWith(foreground: Paint()..style = PaintingStyle.stroke..strokeWidth = 5..color = outline)),
-            SizedBox(width: 160, child: Text(text, textAlign: TextAlign.center, style: style.copyWith(color: ink))),
-          ]),
+          child: Stack(
+            children: [
+              Text(
+                text,
+                textAlign: TextAlign.center,
+                style: style.copyWith(
+                  foreground: Paint()
+                    ..style = PaintingStyle.stroke
+                    ..strokeWidth = 5
+                    ..color = outline,
+                ),
+              ),
+              SizedBox(
+                width: 160,
+                child: Text(
+                  text,
+                  textAlign: TextAlign.center,
+                  style: style.copyWith(color: ink),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -1148,7 +1605,14 @@ class BlastRing extends _OneShot {
       top: at.dy - s / 2,
       child: Opacity(
         opacity: 1 - t,
-        child: Container(width: s, height: s, decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: gold, width: (size * .08) * (1 - t) + 2))),
+        child: Container(
+          width: s,
+          height: s,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            border: Border.all(color: gold, width: (size * .08) * (1 - t) + 2),
+          ),
+        ),
       ),
     );
   }
@@ -1166,17 +1630,31 @@ class ComboText extends _OneShot {
     return Positioned.fill(
       child: Center(
         child: Opacity(
-          opacity: t < .25 ? t / .25 : t > .7 ? 1 - (t - .7) / .3 : 1,
+          opacity: t < .25
+              ? t / .25
+              : t > .7
+              ? 1 - (t - .7) / .3
+              : 1,
           child: Transform.translate(
             offset: Offset(0, t > .7 ? -(t - .7) * 100 : 0),
             child: Transform.rotate(
               angle: -.07,
               child: Transform.scale(
                 scale: scale,
-                child: Stack(children: [
-                  Text(text, style: style.copyWith(foreground: Paint()..style = PaintingStyle.stroke..strokeWidth = 8..color = outline)),
-                  Text(text, style: style.copyWith(color: acc)),
-                ]),
+                child: Stack(
+                  children: [
+                    Text(
+                      text,
+                      style: style.copyWith(
+                        foreground: Paint()
+                          ..style = PaintingStyle.stroke
+                          ..strokeWidth = 8
+                          ..color = outline,
+                      ),
+                    ),
+                    Text(text, style: style.copyWith(color: acc)),
+                  ],
+                ),
               ),
             ),
           ),

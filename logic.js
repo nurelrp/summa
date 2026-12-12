@@ -5,12 +5,15 @@ export const N = 7;                                   // the board is N×N
 // ---------- seeded random numbers, so a level always has the same layout ----------
 export function rng(seed) {
   let s = seed >>> 0;
-  return () => {
+  const next = () => {
     s = (s + 0x6D2B79F5) >>> 0;
     let t = Math.imul(s ^ (s >>> 15), 1 | s);
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
+  next.state = () => s;                               // saved and restored by undo
+  next.restore = v => { s = v; };
+  return next;
 }
 
 // ---------- the rules a chain can follow ----------
@@ -19,10 +22,13 @@ export const RULES = {
   prod: { name: 'Произведение', short: t => `× = ${t}`, text: t => `Цифры цепочки перемножаются — должно получиться ровно ${t}`, min: 2 },
   mult: { name: 'Кратность', short: t => `÷ ${t}`, text: t => `Сумма цепочки из 3+ плиток должна делиться на ${t}`, min: 3 },
   ladder: { name: 'Лесенка', short: t => `${t}+`, text: t => `Цифры идут подряд по одной: 3-4-5 или 8-7-6. Минимум ${t} плитки`, min: 3 },
+  alt: { name: 'Плюс-минус', short: t => `± = ${t}`, text: t => `Знаки чередуются: первая цифра плюс, вторая минус, третья плюс… Должно получиться ровно ${t}`, min: 3 },
 };
-const minLen = L => L.rule === 'ladder' ? L.target : RULES[L.rule].min;
+export const minLen = L => L.rule === 'ladder' ? L.target : RULES[L.rule].min;
+// the value of a chain under the alternating rule: 7 − 2 + 4 − 1 …
+export const altSum = vals => vals.reduce((a, v, i) => i % 2 ? a - v : a + v, 0);
 
-// ---------- level list: 10 chapters × 10 levels ----------
+// ---------- level list: 11 chapters × 10 levels ----------
 export const CHAPTERS = [
   { name: 'Сумма', about: 'Соединяйте соседние плитки, в том числе по диагонали, чтобы сумма цифр была ровно равна цели.' },
   { name: 'Лёд', about: 'Под некоторыми плитками лёд. Он трескается, когда плитка над ним уходит в цепочке. Толстый лёд нужно разбить дважды.' },
@@ -33,6 +39,7 @@ export const CHAPTERS = [
   { name: 'Замки', about: 'Плитку под замком нельзя брать в цепочку. Замок открывается, когда цепочка проходит рядом с ним — сверху, снизу или сбоку. Откройте все замки.' },
   { name: 'Лесенка', about: 'Новое правило: цифры цепочки идут подряд по одной — вверх (2-3-4-5) или вниз (9-8-7). Сумма больше не важна, важна длина.' },
   { name: 'Часовые бомбы', about: 'На некоторых плитках тикает счётчик. Каждый ход он уменьшается. Уберите плитку в цепочке до нуля — иначе бомба взорвётся и уровень проигран.' },
+  { name: 'Плюс-минус', about: 'Новое правило: знаки в цепочке чередуются — первая цифра со знаком плюс, вторая с минусом, третья снова с плюсом. Например, 7 − 2 + 4 = 9. Минимум три плитки.' },
   { name: 'Финал', about: 'Все правила и все механики вместе: сумма, произведение, кратность и лесенка, лёд, камни, замки, бомбы и кристаллы. Самые сложные уровни игры.' },
 ];
 
@@ -80,6 +87,7 @@ export const MOVES = [
   6, 7, 10, 11, 6, 13, 8, 10, 8, 8,
   5, 11, 10, 7, 12, 11, 20, 16, 21, 17,
   7, 5, 8, 7, 8, 13, 10, 12, 10, 12,
+  5, 6, 8, 6, 4, 9, 8, 6, 12, 9,
   10, 14, 11, 11, 9, 11, 9, 18, 6, 16,
 ];
 
@@ -87,8 +95,10 @@ export const HUMAN = m => Math.ceil(m * 1.25) + 1;
 
 export function buildLevels(moves = MOVES) {
   const out = [];
-  for (let i = 0; i < 100; i++) {
-    const ch = Math.floor(i / 10), k = i % 10, R = rng(1000 + i * 7919);
+  for (let i = 0; i < moves.length; i++) {
+    const ch = Math.floor(i / 10), k = i % 10;
+    // the finale used to be levels 91–100: it keeps its seeds, so its boards did not change when chapter 10 was added
+    const R = rng(1000 + (ch === 10 ? i - 10 : ch === 9 ? i + 10 : i) * 7919);
     const L = { n: i + 1, chapter: ch, k, rule: 'sum', target: 10, moves: HUMAN(moves[i]), goals: {}, ice: null, stones: null, locks: null, timer: 0 };
     const grid = f => Array.from({ length: N }, (_, r) => Array.from({ length: N }, (_, c) => f(r, c)));
     const digit = () => 2 + Math.floor(R() * 4);         // 2…5: small digits fit into many chains
@@ -151,7 +161,16 @@ export function buildLevels(moves = MOVES) {
       L.timer = 8 - Math.floor(k / 3);
       if (k >= 4) { L.ice = grid((r, c) => ICE[k % 4](r, c) ? 1 : 0); L.goals.ice = true; }
       if (k >= 7) { const q = LOCKS[k % LOCKS.length]; L.locks = grid((r, c) => q(r, c) ? 1 : 0); L.goals.locks = true; }
-    } else if (ch === 9) {                            // the finale: everything together
+    } else if (ch === 9) {                            // plus-minus: 7 − 2 + 4 …
+      L.rule = 'alt';
+      L.target = 4 + Math.floor(k / 2);
+      if (k % 3 === 0) L.goals.score = 1500 + k * 220;
+      else if (k % 3 === 1) { L.ice = grid((r, c) => ICE[(k + 4) % ICE.length](r, c) ? 1 : 0); L.goals.ice = true; }
+      else L.goals.digit = { v: 2 + Math.floor(R() * 5), count: 10 + Math.floor(k / 2) };
+      if (k >= 4) { const q = STONES[k % STONES.length]; L.stones = grid((r, c) => q(r, c) ? 1 : 0); L.goals.stones = true; }
+      if (k >= 7) { const q = LOCKS[k % LOCKS.length]; L.locks = grid((r, c) => q(r, c) && !L.stones?.[r][c] ? 1 : 0); L.goals.locks = true; }
+      if (L.stones && L.ice) L.ice = L.ice.map((row, r) => row.map((x, c) => L.stones[r][c] ? 0 : x));
+    } else if (ch === 10) {                           // the finale: everything together
       L.rule = ['sum', 'prod', 'mult', 'ladder'][k % 4];
       L.target = { sum: 14 + Math.floor(k / 3), prod: [24, 36, 48][k % 3], mult: [7, 9, 11][k % 3], ladder: 4 }[L.rule];
       L.ice = grid((r, c) => ICE[k % ICE.length](r, c) ? (r % 6 && c % 6 && (r + c) % 2 === 0 ? 2 : 1) : 0); L.goals.ice = true;
@@ -184,6 +203,7 @@ const WEIGHTS = {
   prod: [0, 8, 15, 15, 13, 9, 12, 6, 9, 8],
   mult: [0, 12, 12, 12, 12, 11, 11, 10, 10, 10],
   ladder: [0, 10, 11, 12, 12, 12, 12, 12, 11, 10],
+  alt: [0, 12, 12, 12, 11, 11, 11, 11, 10, 9],
 };
 const free = t => t?.t === 'num' && !t.lock;          // a tile that can go into a chain
 const key = (r, c) => r * N + c;
@@ -267,7 +287,7 @@ export class Game {
     if (g.timers) list.push({ kind: 'timers', have: this.defused, need: g.timers });
     return list.map(x => ({ ...x, done: x.left !== undefined ? x.left === 0 : x.have >= x.need }));
   }
-  won() { return !this.L.marathon && this.goals().every(g => g.done); }
+  won() { return !this.L.marathon && this.goals().every(g => g.done); }   // marathon and endless have no goals
   lost() { return !this.won() && (this.moves <= 0 || this.boom); }
   stars() {
     const part = this.moves / this.L.moves;
@@ -281,6 +301,7 @@ export class Game {
     if (rule === 'ladder') { const d = vals[1] - vals[0]; return Math.abs(d) === 1 && vals.every((v, i) => !i || v - vals[i - 1] === d); }
     if (rule === 'sum') return vals.reduce((a, b) => a + b, 0) === t;
     if (rule === 'prod') return vals.reduce((a, b) => a * b, 1) === t;
+    if (rule === 'alt') return altSum(vals) === t;
     return vals.reduce((a, b) => a + b, 0) % t === 0;
   }
   valid(path) {
@@ -297,19 +318,20 @@ export class Game {
   running(path) {
     const vals = path.map(p => this.board[p.r][p.c].v);
     if (this.L.rule === 'ladder') return vals.length;
+    if (this.L.rule === 'alt') return altSum(vals);
     return this.L.rule === 'prod' ? vals.reduce((a, b) => a * b, 1) : vals.reduce((a, b) => a + b, 0);
   }
 
   // all (or up to `limit`) valid chains of up to maxLen tiles; `from` keeps only chains that start in that cell
   paths(limit = 1, maxLen = 7, perStart = Infinity, from = null) {
     const out = [], seen = new Set(), t = this.L.target, rule = this.L.rule, min = minLen(this.L);
-    if (rule === 'mult') maxLen = Math.min(maxLen, 5);
+    if (rule === 'mult' || rule === 'alt') maxLen = Math.min(maxLen, 5);
     let mine = 0;
     const full = () => out.length >= limit || mine >= perStart;
     const dfs = (r, c, acc, agg) => {
       if (full()) return;
       if (acc.length >= min) {
-        const ok = rule === 'ladder' ? true : rule === 'sum' ? agg === t : rule === 'prod' ? agg === t : agg % t === 0;
+        const ok = rule === 'ladder' ? true : rule === 'sum' || rule === 'alt' ? agg === t : rule === 'prod' ? agg === t : agg % t === 0;
         if (ok) { out.push(acc.slice()); mine++; }
       }
       if (acc.length >= maxLen) return;
@@ -326,7 +348,7 @@ export class Game {
           if (acc.length >= 2) { const a = this.board[acc[0].r][acc[0].c].v, b = this.board[acc[1].r][acc[1].c].v; if (d !== b - a) continue; }
         }
         seen.add(k); acc.push({ r: nr, c: nc });
-        dfs(nr, nc, acc, rule === 'prod' ? agg * tile.v : rule === 'ladder' ? tile.v : agg + tile.v);
+        dfs(nr, nc, acc, rule === 'prod' ? agg * tile.v : rule === 'ladder' ? tile.v : rule === 'alt' && acc.length % 2 === 0 ? agg - tile.v : agg + tile.v);
         acc.pop(); seen.delete(k);
         if (full()) return;
       }
@@ -437,12 +459,34 @@ export class Game {
     }
     this.tick(ev);
     this.fall();
-    this.moves -= 1;
-    if (this.L.marathon) { this.L.target = 10 + Math.floor(this.rand() * 7); ev.target = this.L.target; }
+    if (!this.L.endless) this.moves -= 1;
+    this.chains = (this.chains || 0) + 1;
+    if (this.L.marathon) {                            // a new target after every chain; in endless mode it grows every 10 chains
+      this.L.target = 10 + Math.floor(this.rand() * 7) + (this.L.endless ? this.stage() - 1 : 0);
+      ev.target = this.L.target;
+    }
     if (!this.won() && this.boom) ev.boom = true;
     if (!this.won() && !this.boom && this.moves > 0) { ev.rescued = this.rescue(); ev.shuffled = this.ensureMove(); }
     return ev;
   }
+  stage() { return 1 + Math.min(12, Math.floor((this.chains || 0) / 10)); }   // endless mode: 1, 2, 3 …
+
+  // ---------- undo: everything a move can change, including the random numbers ----------
+  snapshot() {
+    return JSON.stringify({
+      rand: this.rand.state(), nextId: this.nextId, moves: this.moves, score: this.score, digits: this.digits, gems: this.gems,
+      defused: this.defused, boom: this.boom, chains: this.chains || 0, target: this.L.target, ice: this.ice, board: this.board,
+      stuck: [...(this.stuck || new Map())],
+    });
+  }
+  restore(snap) {
+    const x = JSON.parse(snap);
+    this.rand.restore(x.rand);
+    Object.assign(this, { nextId: x.nextId, moves: x.moves, score: x.score, digits: x.digits, gems: x.gems, defused: x.defused, boom: x.boom, chains: x.chains, ice: x.ice, board: x.board });
+    this.L.target = x.target;
+    this.stuck = new Map(x.stuck);
+  }
+
   // every ticking bomb still on the board counts down; one at zero ends the level
   tick(ev) {
     for (const row of this.board) for (const t of row) {
