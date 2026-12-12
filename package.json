@@ -5,18 +5,6 @@
   "description": "«Сумма» — puzzle game: connect neighbouring tiles so the chain meets the level's rule.",
   "scripts": {
     "balance": "node tools/balance.mjs",
-    "check": "node tools/balance.mjs check",
-    "build:web": "node tools/build-web.mjs",
-    "sync": "node tools/build-web.mjs && npx cap sync"
-  },
-  "dependencies": {
-    "@capacitor/android": "^9.2.0",
-    "@capacitor/core": "^9.2.0",
-    "@capacitor/ios": "^9.2.0"
-  },
-  "devDependencies": {
-    "@capacitor/assets": "^4.0.0",
-    "@capacitor/cli": "^9.2.0",
-    "node-forge": "^1.4.4"
+    "check": "node tools/balance.mjs check"
   }
 }

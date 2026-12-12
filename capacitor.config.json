@@ -1,8 +1,0 @@
-{
-  "appId": "io.github.nurelrp.summa",
-  "appName": "Сумма",
-  "webDir": "www",
-  "backgroundColor": "#f6f7fb",
-  "android": { "backgroundColor": "#f6f7fb" },
-  "ios": { "backgroundColor": "#f6f7fb", "contentInset": "never" }
-}

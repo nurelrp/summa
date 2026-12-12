@@ -1,10 +1,14 @@
-# Builds the Flutter version of the game (folder app/) for Android and iOS.
+# Builds the phone app (Flutter, folder app/) for Android and iOS.
+# Android: an .apk to install straight on a phone and an .aab for Google Play.
+# iOS: an unsigned build check; the App Store needs an Apple Developer account (see STORES.md).
+# A tag like v1.0.0 also publishes the .apk on the Releases page as summa.apk.
 name: Flutter app
 
 on:
   push:
     branches: [main]
     paths: ['app/**', '.github/workflows/flutter.yml']
+    tags: ['v*']
   workflow_dispatch:
 
 env:
@@ -30,6 +34,8 @@ jobs:
   android:
     needs: test
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     defaults:
       run:
         working-directory: app
@@ -65,12 +71,22 @@ jobs:
           flutter build apk --release --build-number=${{ github.run_number }}
           flutter build appbundle --release --build-number=${{ github.run_number }}
           mkdir -p ../out
-          cp build/app/outputs/flutter-apk/app-release.apk ../out/summa-flutter.apk
-          cp build/app/outputs/bundle/release/app-release.aab ../out/summa-flutter.aab
+          cp build/app/outputs/flutter-apk/app-release.apk ../out/summa.apk
+          cp build/app/outputs/bundle/release/app-release.aab ../out/summa.aab
       - uses: actions/upload-artifact@v4
         with:
-          name: summa-flutter-android
+          name: summa-android
           path: out/
+      - name: Publish the .apk on the Releases page
+        if: startsWith(github.ref, 'refs/tags/v')
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" out/summa.apk \
+            --title "Сумма $GITHUB_REF_NAME" \
+            --notes "Скачайте summa.apk на телефон Android и откройте файл, чтобы установить игру." \
+            || gh release upload "$GITHUB_REF_NAME" out/summa.apk --clobber
 
   ios:
     needs: test

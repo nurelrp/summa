@@ -706,16 +706,15 @@ document.addEventListener('keydown', e => {
 });
 
 // ---------- the app: offline cache and install button ----------
-const nativeApp = !!window.Capacitor?.isNativePlatform?.();          // inside the Android or iOS app
-if (!nativeApp && 'serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { /* no offline mode */ });
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { /* no offline mode */ });
 let installEvent = null;
 const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone;
 const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent);
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvent = e; $('#install').hidden = false; });
 window.addEventListener('appinstalled', () => { $('#install').hidden = true; toast('Игра установлена!'); });
-if (isIOS && !standalone() && !nativeApp) $('#install').hidden = false;
+if (isIOS && !standalone()) $('#install').hidden = false;
 const APK_RELEASED = false;   // turn on once the signed .apk is published on the Releases page
-if (APK_RELEASED && /Android/.test(navigator.userAgent) && !standalone() && !nativeApp) $('#apk').hidden = false;
+if (APK_RELEASED && /Android/.test(navigator.userAgent) && !standalone()) $('#apk').hidden = false;
 $('#install').onclick = async () => {
   if (installEvent) { installEvent.prompt(); const r = await installEvent.userChoice; if (r.outcome === 'accepted') $('#install').hidden = true; installEvent = null; return; }
   openCard(`<span class="chi c0">📲</span><p class="kicker">Установка</p><h2>Сумма на телефоне</h2>
