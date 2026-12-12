@@ -1,0 +1,94 @@
+# Builds the phone apps from the web game.
+# Android: an .apk to install straight on a phone and an .aab for Google Play.
+# iOS: a build check on macOS; publishing to the App Store needs an Apple Developer account (see STORES.md).
+# A tag like v1.0.0 also publishes the .apk on the Releases page.
+name: Apps
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    env:
+      VERSION_CODE: ${{ github.run_number }}
+      VERSION_NAME: 1.0.${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24, cache: npm }
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 21 }
+      - run: npm ci
+      - run: npm run build:web
+      - run: npx cap sync android
+
+      - name: Release key from secrets
+        id: key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload.p12"
+            echo "file=$RUNNER_TEMP/upload.p12" >> "$GITHUB_OUTPUT"
+          else
+            echo "No release key in secrets: building a debug .apk only"
+          fi
+
+      - name: Build signed .apk and .aab
+        if: steps.key.outputs.file
+        working-directory: android
+        env:
+          KEYSTORE_FILE: ${{ steps.key.outputs.file }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+        run: |
+          ./gradlew --no-daemon assembleRelease bundleRelease
+          mkdir -p ../out
+          cp app/build/outputs/apk/release/app-release.apk ../out/summa.apk
+          cp app/build/outputs/bundle/release/app-release.aab ../out/summa.aab
+
+      - name: Build debug .apk
+        if: ${{ !steps.key.outputs.file }}
+        working-directory: android
+        run: |
+          ./gradlew --no-daemon assembleDebug
+          mkdir -p ../out
+          cp app/build/outputs/apk/debug/app-debug.apk ../out/summa.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: summa-android
+          path: out/
+
+      - name: Publish the .apk on the Releases page
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" out/summa.apk \
+            --title "Сумма $GITHUB_REF_NAME" \
+            --notes "Скачайте summa.apk на телефон Android и откройте файл, чтобы установить игру." \
+            || gh release upload "$GITHUB_REF_NAME" out/summa.apk --clobber
+
+  ios:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm run build:web
+      - run: npx cap sync ios
+      - name: Build for the iOS simulator (checks that the project compiles)
+        run: |
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO build | tail -20
+          test "${PIPESTATUS[0]}" -eq 0

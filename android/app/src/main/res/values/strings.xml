@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Сумма</string>
+    <string name="title_activity_main">Сумма</string>
+    <string name="package_name">io.github.nurelrp.summa</string>
+    <string name="custom_url_scheme">io.github.nurelrp.summa</string>
+</resources>
