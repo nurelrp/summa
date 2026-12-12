@@ -36,6 +36,11 @@ const DEMOS = [
 ];
 const demoHtml = ci => `<div class="demo"><div class="demo-row">${DEMOS[ci].row.join('')}</div><p>${DEMOS[ci].text}</p></div>`;
 const vibrate = ms => { try { if (navigator.userActivation?.hasBeenActive) navigator.vibrate?.(ms); } catch { /* not supported */ } };
+const setTheme = ci => {                               // each chapter has its own look on the game screen
+  const h = document.documentElement;
+  if (ci === null) delete h.dataset.theme; else h.dataset.theme = ci;
+  document.querySelector('meta[name=theme-color]')?.setAttribute('content', getComputedStyle(h).getPropertyValue('--bg').trim());
+};
 const setChapterColor = ci => { document.documentElement.style.setProperty('--chc', CH_COLORS[ci]); document.documentElement.dataset.ch = ci; };
 
 // slowly rising digits behind everything
@@ -115,7 +120,7 @@ function menu() {
   $('#daily-st').textContent = d ? '★'.repeat(d) + ' решена' : `уровень ${dailyLevel().n}`;
   $('#daily').classList.toggle('done', !!d);
   $('#ch-row').innerHTML = CHAPTERS.map((_, i) => chi(i)).join('');
-  setChapterColor(0);
+  setChapterColor(0); setTheme(null);
   $('#play').textContent = totalStars() ? 'Продолжить' : 'Играть';
   show('menu');
 }
@@ -149,7 +154,7 @@ function map() {
     box.append(sec);
   });
   $('#map-stars').textContent = `★ ${totalStars()} / ${MAX_STARS}`;
-  setChapterColor(LEVELS[next - 1].chapter);
+  setChapterColor(LEVELS[next - 1].chapter); setTheme(null);
   show('map');
   const cur = box.querySelector('.lv.next');
   if (cur) cur.scrollIntoView({ block: 'center' });
@@ -197,7 +202,7 @@ function begin(L, seed) {
   $('#lvl-n').hidden = mode === 'marathon';
   $('#lvl-ch').textContent = mode === 'marathon' ? `Рекорд: ${save.marathon}` : `Глава ${level.chapter + 1} · ${CHAPTERS[level.chapter].name}`;
   setRule();
-  setChapterColor(level.chapter);
+  setChapterColor(level.chapter); setTheme(level.chapter);
   lastGoals = '';
   $('#tiles').innerHTML = ''; els.clear();
   $('#cells').innerHTML = '';
@@ -699,6 +704,25 @@ $('#sound').onclick = () => { save.sound = !save.sound; store(); updateHud(); if
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && !$('#overlay').hidden) $('#overlay [data-go], #overlay [data-map]')?.click();
 });
+
+// ---------- the app: offline cache and install button ----------
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { /* no offline mode */ });
+let installEvent = null;
+const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent);
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvent = e; $('#install').hidden = false; });
+window.addEventListener('appinstalled', () => { $('#install').hidden = true; toast('Игра установлена!'); });
+if (isIOS && !standalone()) $('#install').hidden = false;
+$('#install').onclick = async () => {
+  if (installEvent) { installEvent.prompt(); const r = await installEvent.userChoice; if (r.outcome === 'accepted') $('#install').hidden = true; installEvent = null; return; }
+  openCard(`<span class="chi c0">📲</span><p class="kicker">Установка</p><h2>Сумма на телефоне</h2>
+    <ul class="tips">
+      <li><span class="gi tip-i">1</span>Откройте игру в Safari и нажмите кнопку «Поделиться» (квадрат со стрелкой).</li>
+      <li><span class="gi tip-i">2</span>Выберите «На экран Домой» и нажмите «Добавить».</li>
+      <li><span class="gi tip-i">3</span>Иконка «Сумма» появится на главном экране. Игра работает и без интернета.</li>
+    </ul>
+    <div class="actions"><button class="btn" data-go>Понятно</button></div>`, card => { card.querySelector('[data-go]').onclick = closeCard; });
+};
 
 // hooks for automated tests
 window.summa = { start, startMarathon, startDaily, rulesCard, map, menu, submit, get game() { return game; }, set game(g) { /* set by start */ }, save, LEVELS };
