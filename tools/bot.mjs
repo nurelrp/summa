@@ -12,6 +12,7 @@ export function value(g, path) {
     if (goals.digit && t.v === goals.digit.v) v += 3;
     if (t.bomb) v += 7;
     if (t.x2) v += 2;
+    if (t.timer) v += 12 + (10 - t.timer) * 4;        // a ticking bomb close to zero is urgent
     if (goals.ice) {                                   // freeing the neighbours of ice cells brings new digits next to them
       for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
         const r = p.r + dr, c = p.c + dc;
@@ -25,6 +26,14 @@ export function value(g, path) {
         if (above?.t === 'gem') { v += 6 + r * r; break; }
       }
     }
+  }
+  if (goals.locks) {                                  // locks opened by this chain
+    const near = new Set();
+    for (const p of path) for (const [dr, dc] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const r = p.r + dr, c = p.c + dc;
+      if (g.board[r]?.[c]?.lock) near.add(r * N + c);
+    }
+    v += near.size * (g.locksLeft() <= 3 ? 14 : 7);
   }
   if (goals.stones) {
     const near = new Set();

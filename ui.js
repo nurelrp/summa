@@ -3,17 +3,38 @@ import { LEVELS, CHAPTERS, RULES, Game, N } from './logic.js';
 import { best } from './tools/bot.mjs';
 
 const $ = s => document.querySelector(s);
-const CH_COLORS = ['#ff5a3c', '#5ec8f8', '#9aa3b0', '#ffc21a', '#a560e8', '#2fbf71'];
-const HINTS = 3;
-const CH_ICON = ['Σ', '', '', '×', '', '÷'];
+const CH_COLORS = ['#ff5a3c', '#5ec8f8', '#9aa3b0', '#ffc21a', '#a560e8', '#2fbf71', '#5b6478', '#14b8a6', '#ff8a1f', '#2d5bd8'];
+const HINTS = 3, HAMMERS = 1, SHUFFLES = 1;
+const CH_ICON = ['Σ', '', '', '×', '', '÷', '', '123', '', '★'];
 const chi = (ci, extra = '') => `<span class="chi c${ci} ${extra}">${CH_ICON[ci]}</span>`;
-const OP = { sum: 'Σ', prod: '×', mult: '÷' };
+const OP = { sum: 'Σ', prod: '×', mult: '÷', ladder: '↗' };
 const DESC = {
   sum: () => 'сложите цифры цепочки',
   prod: () => 'перемножьте цифры цепочки',
   mult: () => 'сумма 3+ плиток без остатка',
+  ladder: t => `цифры подряд, от ${t} плиток`,
 };
-const NAME = { sum: 'Сумма', prod: 'Произведение', mult: 'Кратность' };
+const NAME = { sum: 'Сумма', prod: 'Произведение', mult: 'Кратность', ladder: 'Лесенка' };
+const ruleTitle = L => L.rule === 'mult' ? `Кратно ${L.target}` : L.rule === 'ladder' ? `Лесенка из ${L.target}+` : `${NAME[L.rule]} = ${L.target}`;
+const minOf = L => L.rule === 'ladder' ? L.target : RULES[L.rule].min;
+const MAX_STARS = LEVELS.length * 3;
+
+// little pictures of each chapter's idea for the rules cards
+const mt = (v, extra = '') => `<span class="mt${extra}" data-v="${v}">${v}${extra.includes('lock') ? '<i></i>' : ''}</span>`;
+const BR = '<i class="br"></i>', NO = '<b class="no">✗</b>';
+const DEMOS = [
+  { row: [mt(4, ' on'), '+', mt(5, ' on'), '+', mt(3, ' on'), '=', '<b class="ok">12 ✓</b>'], text: 'Соединяйте соседние плитки — сумма цепочки должна совпасть с целью.' },
+  { row: [mt(5, ' ice on'), mt(7, ' on'), '→', '<span class="mt empty"></span>'], text: 'Плитка во льду участвует в цепочке как обычная — и лёд под ней трескается. Толстый лёд надо разбить дважды.' },
+  { row: [mt(6, ' on'), mt(6, ' on'), '<span class="mt stone"></span>', '→', '<span class="mt stone cracked"></span>'], text: 'Камень нельзя взять в цепочку, но он трескается, когда цепочка проходит рядом. Бомба разбивает камень сразу.' },
+  { row: [mt(2, ' on'), '×', mt(3, ' on'), '×', mt(4, ' on'), '=', '<b class="ok">24 ✓</b>'], text: 'Цифры цепочки перемножаются. Единицы ничего не меняют, а лишняя цифра сразу «перелетает» цель.' },
+  { row: ['<span class="mt gem"></span>', '<span class="down">↓</span>', mt(5, ' on'), mt(7, ' on')], text: 'Убирайте плитки под кристаллом — он падает вниз. Кристалл засчитан, когда коснётся дна или камня.' },
+  { row: [mt(4, ' on'), '+', mt(5, ' on'), '+', mt(6, ' on'), '=', '<b class="ok">15 ÷ 5 ✓</b>'], text: 'Сумма может быть любой — главное, чтобы она делилась на цель без остатка. Минимум 3 плитки.' },
+  { row: [mt(3, ' lock'), mt(4, ' on'), mt(8, ' on'), '→', mt(3)], text: 'Плитку под замком брать нельзя. Проведите цепочку рядом — сверху, снизу или сбоку — и замок откроется.' },
+  { row: [mt(3, ' on'), mt(4, ' on'), mt(5, ' on'), mt(6, ' on'), '<b class="ok">✓</b>', BR, mt(8, ' on'), mt(7, ' on'), mt(6, ' on'), '<b class="ok">✓</b>', BR, mt(3), mt(5), mt(6), NO, mt(4), mt(5), mt(4), NO], text: 'Цифры идут подряд по одной — вверх или вниз, не меняя направления. Сумма не важна, важна длина цепочки.' },
+  { row: [mt(5, ' timer'), '<span class="down">→</span>', mt(5, ' timer t1')], text: 'Счётчик на плитке уменьшается каждый ход. Возьмите её в цепочку до нуля — иначе взрыв и поражение.' },
+  { row: ['<span class="mt ice">2</span>', '<span class="mt stone"></span>', mt(3, ' lock'), mt(5, ' timer'), '<span class="mt gem"></span>'], text: 'Всё сразу: правило меняется от уровня к уровню, на поле лёд, камни, замки, бомбы и кристаллы.' },
+];
+const demoHtml = ci => `<div class="demo"><div class="demo-row">${DEMOS[ci].row.join('')}</div><p>${DEMOS[ci].text}</p></div>`;
 const vibrate = ms => { try { if (navigator.userActivation?.hasBeenActive) navigator.vibrate?.(ms); } catch { /* not supported */ } };
 const setChapterColor = ci => { document.documentElement.style.setProperty('--chc', CH_COLORS[ci]); document.documentElement.dataset.ch = ci; };
 
@@ -34,14 +55,20 @@ const setChapterColor = ci => { document.documentElement.style.setProperty('--ch
 // ---------- saved progress ----------
 const SAVE_KEY = 'summa.v1';
 const save = (() => {
-  try { return { stars: {}, best: {}, seen: {}, sound: true, ...JSON.parse(localStorage.getItem(SAVE_KEY) || '{}') }; }
-  catch { return { stars: {}, best: {}, seen: {}, sound: true }; }
+  const base = { stars: {}, best: {}, seen: {}, sound: true, marathon: 0, daily: {} };
+  try { return { ...base, ...JSON.parse(localStorage.getItem(SAVE_KEY) || '{}') }; }
+  catch { return base; }
 })();
 const store = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch { /* private mode */ } };
 const starsOf = n => save.stars[n] || 0;
 const unlocked = () => true;                           // every level is open from the start
 const totalStars = () => Object.values(save.stars).reduce((a, b) => a + b, 0);
-const nextLevel = () => { for (const L of LEVELS) if (!starsOf(L.n)) return L.n; return 60; };
+const nextLevel = () => { for (const L of LEVELS) if (!starsOf(L.n)) return L.n; return LEVELS.length; };
+
+// the puzzle of the day: the same hard level and the same board for everyone on that date
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const dayNum = () => { const [y, m, d] = today().split('-').map(Number); return Math.round(Date.UTC(y, m - 1, d) / 864e5); };
+const dailyLevel = () => LEVELS[40 + (dayNum() * 37) % 60];
 
 // ---------- sound (synthesised, no files) ----------
 let ac = null;
@@ -63,6 +90,9 @@ const sfx = {
   gem: () => [0, 7, 12, 19].forEach((s, i) => tone(784 * Math.pow(2, s / 12), .12, 'sine', .1, i * .05)),
   win: () => [0, 4, 7, 12, 16].forEach((s, i) => tone(523 * Math.pow(2, s / 12), .25, 'triangle', .15, i * .1)),
   lose: () => [7, 4, 0, -5].forEach((s, i) => tone(330 * Math.pow(2, s / 12), .25, 'sine', .12, i * .14)),
+  tick: () => tone(1250, .05, 'square', .05),
+  unlock: () => { tone(880, .07, 'square', .06); tone(1320, .1, 'triangle', .1, .06); },
+  hammer: () => { tone(140, .12, 'square', .12); tone(90, .2, 'sine', .18, .03); },
 };
 
 // ---------- screens ----------
@@ -79,7 +109,11 @@ function openCard(html, onReady) {
 const closeCard = () => { $('#overlay').hidden = true; };
 
 function menu() {
-  $('#menu-stars').textContent = totalStars() ? `★ ${totalStars()} из 180` : '';
+  $('#menu-stars').textContent = totalStars() ? `★ ${totalStars()} из ${MAX_STARS}` : '';
+  $('#marathon-rec').textContent = save.marathon ? `рекорд ${save.marathon}` : '30 ходов';
+  const d = save.daily[today()];
+  $('#daily-st').textContent = d ? '★'.repeat(d) + ' решена' : `уровень ${dailyLevel().n}`;
+  $('#daily').classList.toggle('done', !!d);
   $('#ch-row').innerHTML = CHAPTERS.map((_, i) => chi(i)).join('');
   setChapterColor(0);
   $('#play').textContent = totalStars() ? 'Продолжить' : 'Играть';
@@ -98,7 +132,8 @@ function map() {
     const done = lv.filter(L => starsOf(L.n)).length;
     sec.innerHTML = `<header>${chi(ci)}<h3><small>Глава ${ci + 1}</small>${ch.name}</h3><span class="got">★ ${got}/30</span></header>
       <div class="progress"><i style="width:${done * 10}%"></i></div>
-      <p>${ch.about}</p><div class="levels"></div>`;
+      <p>${ch.about}</p><button class="how" data-how>Как играть в этой главе?</button><div class="levels"></div>`;
+    sec.querySelector('[data-how]').onclick = () => rulesCard(ci);
     const grid = sec.querySelector('.levels');
     for (const L of lv) {
       const b = document.createElement('button'), s = starsOf(L.n), open = unlocked(L.n);
@@ -113,7 +148,7 @@ function map() {
     }
     box.append(sec);
   });
-  $('#map-stars').textContent = `★ ${totalStars()} / 180`;
+  $('#map-stars').textContent = `★ ${totalStars()} / ${MAX_STARS}`;
   setChapterColor(LEVELS[next - 1].chapter);
   show('map');
   const cur = box.querySelector('.lv.next');
@@ -121,7 +156,8 @@ function map() {
 }
 
 // ---------- the game screen ----------
-let game = null, level = null, hints = HINTS, busy = false;
+let game = null, level = null, hints = HINTS, hammers = HAMMERS, shuffles = SHUFFLES, busy = false, hammerMode = false;
+let mode = 'level';                                    // 'level', 'marathon' or 'daily'
 const els = new Map();                                 // tile id → element
 let cellsEls = [];
 
@@ -135,19 +171,32 @@ function sizeBoard() {
 let CELL = sizeBoard();
 window.addEventListener('resize', () => { CELL = sizeBoard(); if (game) drawPath(); });
 
-function start(n) {
-  level = LEVELS[n - 1];
-  game = new Game(level);
-  hints = HINTS; busy = false; sel = [];
-  window.summa.game = game;
-  $('#lvl-n').textContent = n;
-  $('#lvl-ch').textContent = `Глава ${level.chapter + 1} · ${CHAPTERS[level.chapter].name}`;
-  const rule = RULES[level.rule];
+function start(n) { mode = 'level'; begin(LEVELS[n - 1]); }
+function startDaily() { mode = 'daily'; begin(dailyLevel(), dayNum()); }
+function startMarathon() {
+  mode = 'marathon';
+  begin({ n: 0, chapter: 0, k: 0, rule: 'sum', target: 12, moves: 30, goals: {}, ice: null, stones: null, locks: null, timer: 0, marathon: true });
+}
+const again = () => mode === 'marathon' ? startMarathon() : mode === 'daily' ? startDaily() : start(level.n);
+
+function setRule() {
   $('#rule-op').textContent = OP[level.rule];
   $('#rule-num').textContent = level.target;
-  $('#rule-name').textContent = level.rule === 'mult' ? `Кратно ${level.target}` : `${NAME[level.rule]} = ${level.target}`;
+  $('#rule-name').textContent = ruleTitle(level);
   $('#rule-desc').textContent = DESC[level.rule](level.target);
-  $('#rule').title = rule.text(level.target);
+  $('#rule').title = RULES[level.rule].text(level.target);
+}
+
+function begin(L, seed) {
+  level = L;
+  game = new Game(level, seed);
+  hints = HINTS; hammers = HAMMERS; shuffles = SHUFFLES; busy = false; sel = []; setHammer(false);
+  window.summa.game = game;
+  $('#lvl-n').textContent = level.n;
+  $('#lvl-title').firstChild.textContent = mode === 'marathon' ? 'Марафон' : mode === 'daily' ? 'Задача дня · ' : 'Уровень ';
+  $('#lvl-n').hidden = mode === 'marathon';
+  $('#lvl-ch').textContent = mode === 'marathon' ? `Рекорд: ${save.marathon}` : `Глава ${level.chapter + 1} · ${CHAPTERS[level.chapter].name}`;
+  setRule();
   setChapterColor(level.chapter);
   lastGoals = '';
   $('#tiles').innerHTML = ''; els.clear();
@@ -159,10 +208,9 @@ function start(n) {
   render({ fresh: true });
   updateHud();
   drawPath();
-  // a new chapter (or level 1) opens with a card explaining it
-  const firstOfChapter = level.k === 0;
-  const intro = firstOfChapter && !save.seen[level.chapter];
-  openCard(introHtml(intro), card => {
+  // the first visit to a chapter opens with a card explaining its rules
+  const intro = mode !== 'marathon' && !save.seen[level.chapter];
+  openCard(mode === 'marathon' ? marathonIntro() : introHtml(intro), card => {
     card.querySelector('[data-go]').onclick = () => { closeCard(); save.seen[level.chapter] = true; store(); };
   });
 }
@@ -170,16 +218,37 @@ function start(n) {
 function introHtml(chapterIntro) {
   const ch = CHAPTERS[level.chapter], rule = RULES[level.rule];
   const goals = game.goals().map(g => `<li>${goalIcon(g)}${goalText(g, true)}</li>`).join('');
-  const how = level.n === 1
+  const how = level.chapter === 0 && chapterIntro
     ? `<p>Проведите пальцем (или мышкой) по соседним плиткам — по горизонтали, вертикали или диагонали. Отпустите, когда условие выполнено.</p>
        <p>Цепочка из 5+ плиток оставляет <b>бомбу</b>: возьмите её в цепочку, и она взорвёт всё вокруг. Плитки «×2» удваивают очки.</p>` : '';
-  return `${chi(level.chapter)}<p class="kicker">${chapterIntro ? `Новая глава · ${level.chapter + 1}` : `Глава ${level.chapter + 1} · уровень ${level.k + 1} из 10`}</p>
-    <h2>${chapterIntro ? ch.name : `Уровень ${level.n}`}</h2>
-    ${chapterIntro ? `<p>${ch.about}</p>` : ''}${how}
+  const kicker = mode === 'daily' ? `Задача дня · ${today().split('-').reverse().join('.')}`
+    : chapterIntro ? `Новая глава · ${level.chapter + 1}` : `Глава ${level.chapter + 1} · уровень ${level.k + 1} из 10`;
+  return `${chi(level.chapter)}<p class="kicker">${kicker}</p>
+    <h2>${chapterIntro ? ch.name : mode === 'daily' ? `Уровень ${level.n}` : `Уровень ${level.n}`}</h2>
+    ${chapterIntro ? demoHtml(level.chapter) : ''}${how}
+    ${mode === 'daily' ? '<p>Одинаковое поле у всех игроков сегодня. Завтра — новая задача.</p>' : ''}
     <div class="rule-box"><div class="target"><i>${OP[level.rule]}</i><b>${level.target}</b></div><span>${rule.text(level.target)}</span></div>
     <ul>${goals}</ul>
     <p>Ходов на уровень: <b>${level.moves}</b></p>
     <div class="actions"><button class="btn" data-go>Начать</button></div>`;
+}
+
+function marathonIntro() {
+  return `<span class="chi c0">∞</span><p class="kicker">Особый режим</p><h2>Марафон</h2>
+    <p>30 ходов, правило — сумма. После каждой цепочки цель меняется на новое число от 10 до 16. Целей нет: набирайте как можно больше очков.</p>
+    <p>Длинные цепочки, бомбы и плитки «×2» — ваш путь к рекорду.</p>
+    <div class="stats"><div><small>Ходов</small><b>30</b></div><div><small>Рекорд</small><b>${save.marathon}</b></div></div>
+    <div class="actions"><button class="btn" data-go>Начать</button></div>`;
+}
+function rulesCard(ci = level.chapter) {
+  const ch = CHAPTERS[ci], L = LEVELS.find(x => x.chapter === ci);
+  openCard(`${chi(ci)}<p class="kicker">Глава ${ci + 1} · правила</p><h2>${ch.name}</h2>${demoHtml(ci)}
+    <ul class="tips">
+      <li><span class="gi tip-i">⇄</span>Цепочку можно вести в 8 сторон, в том числе по диагонали. Провели лишнее — вернитесь назад.</li>
+      <li><span class="gi tip-i">💥</span>Цепочка из ${L.rule === 'prod' ? 4 : 5}+ плиток оставляет бомбу — она взрывает всё вокруг.</li>
+      <li><span class="gi tip-i">🔨</span>Молоток и «Перемешать» — по одному на уровень, ход не тратят.</li>
+    </ul>
+    <div class="actions"><button class="btn" data-go>Понятно</button></div>`, card => { card.querySelector('[data-go]').onclick = closeCard; });
 }
 
 function goalText(g, long = false) {
@@ -189,12 +258,16 @@ function goalText(g, long = false) {
     case 'ice': return long ? `Разбить весь лёд (${g.left})` : `${g.left}`;
     case 'stones': return long ? `Разбить все камни (${g.left})` : `${g.left}`;
     case 'gems': return long ? `Опустить на дно ${g.need} кристалл${g.need < 5 ? 'а' : 'ов'}` : `${g.have}/${g.need}`;
+    case 'locks': return long ? `Открыть все замки (${g.left})` : `${g.left}`;
+    case 'timers': return long ? `Обезвредить ${g.need} часовые бомбы` : `${Math.min(g.have, g.need)}/${g.need}`;
   }
 }
 const goalIcon = g => g.kind === 'score' ? '<span class="gi score">★</span>'
   : g.kind === 'digit' ? `<span class="gi digit">${g.v}</span>`
   : g.kind === 'ice' ? '<span class="gi ice"></span>'
   : g.kind === 'stones' ? '<span class="gi stone"></span>'
+  : g.kind === 'locks' ? '<span class="gi lock"></span>'
+  : g.kind === 'timers' ? '<span class="gi timer">⏱</span>'
   : '<span class="gi gem"></span>';
 
 let lastGoals = '';
@@ -206,15 +279,21 @@ function updateHud() {
   if (sc.textContent !== String(game.score)) { sc.textContent = game.score; sc.classList.remove('up'); void sc.offsetWidth; sc.classList.add('up'); }
   $('#hint-n').textContent = hints;
   $('#hint').disabled = !hints;
+  $('#hammer-n').textContent = hammers;
+  $('#hammer').disabled = !hammers && !hammerMode;
+  $('#shuffle-n').textContent = shuffles;
+  $('#shuffle').disabled = !shuffles;
   $('#sound-i').textContent = save.sound ? '🔊' : '🔇';
   $('#sound').setAttribute('aria-label', save.sound ? 'Выключить звук' : 'Включить звук');
   const list = game.goals();
+  if (mode === 'marathon') list.push({ kind: 'score', have: game.score, need: Math.max(save.marathon, 1), done: false, rec: true });
   const sig = JSON.stringify(list);
   if (sig === lastGoals) return;
   const old = lastGoals ? JSON.parse(lastGoals) : [];
   lastGoals = sig;
   $('#goals').innerHTML = list.map((g, i) => {
     const changed = old[i] && JSON.stringify(old[i]) !== JSON.stringify(g);
+    if (g.rec) return `<li class="goal" title="Рекорд марафона">${goalIcon(g)}<span>рекорд ${save.marathon}</span></li>`;
     return `<li class="goal${g.done ? ' done' : ''}" title="${goalText(g, true)}">${goalIcon(g).replace('class="gi', `class="gi${changed ? ' bump' : ''}`)}<span>${goalText(g)}</span></li>`;
   }).join('');
 }
@@ -237,12 +316,13 @@ function render({ fresh = false, gone = new Set() } = {}) {
         els.set(t.id, el);
         $('#tiles').append(el);
       }
-      el.className = 'tile ' + t.t + (t.bomb ? ' bomb' : '') + (t.t === 'stone' ? ` hp${t.hp}${t.hp < (el.dataset.hp0 || t.hp) ? ' cracked' : ''}` : '');
+      el.className = 'tile ' + t.t + (t.bomb ? ' bomb' : '') + (t.lock ? ' lock' : '') + (t.timer ? ` timer${t.timer <= 2 ? ' urgent' : ''}` : '')
+        + (t.t === 'stone' ? ` hp${t.hp}${t.hp < (el.dataset.hp0 || t.hp) ? ' cracked' : ''}` : '');
       if (t.t === 'stone' && !el.dataset.hp0) el.dataset.hp0 = t.hp;
       const face = el.firstChild;
       if (t.t === 'num') {
         el.dataset.v = t.v;
-        face.innerHTML = t.v + (t.x2 ? '<span class="x2">×2</span>' : '');
+        face.innerHTML = t.v + (t.x2 ? '<span class="x2">×2</span>' : '') + (t.timer ? `<span class="tm">${t.timer}</span>` : '') + (t.lock ? '<span class="lk"></span>' : '');
       } else face.textContent = '';
       el.style.setProperty('--c', c);
       if (isNew && t.from && !fresh) {
@@ -302,6 +382,7 @@ const near = (a, b) => Math.abs(a.r - b.r) <= 1 && Math.abs(a.c - b.c) <= 1;
 function pick(p) {
   const tile = game.board[p.r][p.c];
   if (!tile || tile.t !== 'num') return;
+  if (tile.lock) { if (!pick.warned) { toast('Плитка под замком — откройте её цепочкой рядом'); pick.warned = true; } return; }
   const i = sel.findIndex(q => q.r === p.r && q.c === p.c);
   if (i >= 0 && i === sel.length - 2) { elAt(sel.pop())?.classList.remove('sel', 'good'); sfx.pick(sel.length); return markSel(); }
   if (i >= 0) return;
@@ -320,12 +401,19 @@ function markSel() {
   else {
     const v = game.running(sel), t = level.target, rule = level.rule;
     if (rule === 'mult') run.innerHTML = `${v}<small>${v % t ? `ост. ${v % t}` : 'делится'}</small>`;
+    else if (rule === 'ladder') run.innerHTML = `${v}<small>из ${t}+</small>`;
     else run.textContent = v;
-    const over = rule === 'sum' ? v > t : rule === 'prod' ? v > t || t % v : false;
+    const broken = rule === 'ladder' && !ladderSoFar(vals);
+    const over = rule === 'sum' ? v > t : rule === 'prod' ? v > t || t % v : broken;
     run.className = 'running' + (ok ? ' ok' : over ? ' over' : '');
   }
   $('#line').classList.toggle('ok', ok);
   drawPath();
+}
+function ladderSoFar(vals) {                         // are the digits drawn so far still a ladder?
+  if (vals.length < 2) return true;
+  const d = vals[1] - vals[0];
+  return Math.abs(d) === 1 && vals.every((v, i) => !i || v - vals[i - 1] === d);
 }
 function drawPath() {
   const pts = sel.map(p => `${(p.c + .5) * CELL},${(p.r + .5) * CELL}`).join(' ');
@@ -342,6 +430,7 @@ const board = $('#board');
 board.addEventListener('pointerdown', e => {
   if (busy || !game || game.won() || game.lost()) return;
   clearHint();
+  if (hammerMode) return useHammer(e);
   const p = cellFrom(e);
   if (!p) return;
   drawing = true;
@@ -366,8 +455,9 @@ function submit(path) {
   if (!game.valid(path)) {
     sfx.bad();
     board.classList.remove('shake'); void board.offsetWidth; board.classList.add('shake');
-    const rule = level.rule, min = RULES[rule].min;
+    const rule = level.rule, min = minOf(level);
     if (path.length < min) toast(`Нужно минимум ${min} плитки`);
+    else if (rule === 'ladder') toast('Цифры должны идти подряд: 3-4-5 или 7-6-5');
     else if (rule === 'sum') toast(`Сумма ${game.running(path)}, а нужно ${level.target}`);
     else if (rule === 'prod') toast(`Произведение ${game.running(path)}, а нужно ${level.target}`);
     else toast(`${game.running(path)} не делится на ${level.target}`);
@@ -402,12 +492,65 @@ function submit(path) {
   else if (ev.bomb) toast('Бомба готова!');
   else if (ev.shuffled) toast('Ходов не было — перемешали');
   for (const p of ev.rescued || []) { const el = elAt(p); if (el) { el.classList.remove('flip'); void el.offsetWidth; el.classList.add('flip'); } }
+  if (ev.unlocked.length) {
+    sfx.unlock();
+    for (const p of ev.unlocked) { const el = elAt(p); if (el) el.classList.add('opened'); shards(p, '#5b6478', 4); }
+    if (!game.won()) toast(ev.unlocked.length > 1 ? `Открыто замков: ${ev.unlocked.length}` : 'Замок открыт!');
+  }
+  if (ev.defused && !game.won()) toast(ev.defused > 1 ? 'Бомбы обезврежены!' : 'Бомба обезврежена!');
+  if (game.board.flat().some(t => t?.timer && t.timer <= 2) && !ev.boom) sfx.tick();
+  if (ev.target) { setRule(); const tg = $('#rule-target'); tg.classList.remove('bump'); void tg.offsetWidth; tg.classList.add('bump'); }
   updateHud();
   setTimeout(() => {
     busy = false;
     if (game.won()) win(); else if (game.lost()) lose();
-  }, 420);
+  }, ev.boom ? 700 : 420);
+  if (ev.boom) {
+    const el = els.get(ev.boomAt);
+    if (el) { el.classList.add('exploding'); const r = +el.dataset.r, c = +el.dataset.c; setTimeout(() => { blast({ r, c }); shards({ r, c }, '#ff5a3c', 14); sfx.boom(); board.classList.add('quake'); }, 250); }
+  }
 }
+
+// ---------- boosters ----------
+function setHammer(on) {
+  hammerMode = on;
+  board.classList.toggle('hammering', on);
+  $('#hammer').classList.toggle('active', on);
+}
+function useHammer(e) {
+  const box = board.getBoundingClientRect();
+  const r = Math.floor((e.clientY - box.top) / CELL), c = Math.floor((e.clientX - box.left) / CELL);
+  const t = game.board[r]?.[c];
+  if (!t || t.t === 'gem') return toast('Молотком можно разбить плитку или камень');
+  const color = getComputedStyle(els.get(t.id).firstChild).backgroundColor;
+  const ev = game.hammer(r, c);
+  if (!ev) return;
+  hammers--; setHammer(false);
+  sfx.hammer(); vibrate(25);
+  shards({ r, c }, color, 10); blast({ r, c });
+  board.classList.remove('quake'); void board.offsetWidth; board.classList.add('quake');
+  render();
+  if (ev.shuffled) toast('Ходов не было — перемешали');
+  updateHud();
+  if (game.won()) { busy = true; setTimeout(() => { busy = false; win(); }, 420); }
+}
+$('#hammer').onclick = () => {
+  if (busy || !game || game.won() || game.lost()) return;
+  if (hammerMode) return setHammer(false);
+  if (!hammers) return;
+  clearHint(); clearSel(); setHammer(true);
+  toast('Нажмите на плитку или камень');
+};
+$('#shuffle').onclick = () => {
+  if (busy || !shuffles || !game || game.won() || game.lost()) return;
+  clearHint(); clearSel(); setHammer(false);
+  game.shuffle(); shuffles--;
+  sfx.ok(4);
+  render();
+  for (const el of els.values()) { el.classList.remove('flip'); void el.offsetWidth; el.classList.add('flip'); }
+  updateHud();
+};
+$('#rules').onclick = () => { if (!busy) rulesCard(); };
 
 function float(text, p) {
   const d = document.createElement('div');
@@ -475,13 +618,14 @@ $('#hint').onclick = () => {
 
 // ---------- end of a level ----------
 function win() {
+  if (mode === 'daily') return dailyWin();
   const s = game.stars(), n = level.n;
   const first = !starsOf(n);
   save.stars[n] = Math.max(starsOf(n), s);
   save.best[n] = Math.max(save.best[n] || 0, game.score);
   store();
   sfx.win();
-  const last = n === 60;
+  const last = n === LEVELS.length;
   const chapterDone = level.k === 9 && first;
   confetti();
   const titles = ['Пройдено!', 'Хорошо!', 'Отлично!', 'Великолепно!'];
@@ -500,33 +644,62 @@ function win() {
     card.querySelector('[data-map]').onclick = () => { closeCard(); map(); };
   });
 }
+function dailyWin() {
+  const s = game.stars(), d = today();
+  save.daily[d] = Math.max(save.daily[d] || 0, s);
+  store(); sfx.win(); confetti();
+  openCard(`<p class="kicker">Задача дня</p><h2>Решено!</h2>
+    <div class="big-stars">${[1, 2, 3].map(i => `<span class="${i <= s ? 'on' : ''}">★</span>`).join('')}</div>
+    <div class="stats"><div><small>Очки</small><b>${game.score}</b></div><div><small>Ходов осталось</small><b>${game.moves}</b></div><div><small>Решено дней</small><b>${Object.keys(save.daily).length}</b></div></div>
+    <p class="tip">Новая задача появится завтра.</p>
+    <div class="actions"><button class="btn" data-menu>В меню</button><button class="btn ghost" data-again>Ещё раз</button></div>`, card => {
+    card.querySelector('[data-menu]').onclick = () => { closeCard(); menu(); };
+    card.querySelector('[data-again]').onclick = () => { closeCard(); startDaily(); };
+  });
+}
+function marathonEnd() {
+  const rec = game.score > save.marathon;
+  const old = save.marathon;
+  if (rec) { save.marathon = game.score; store(); sfx.win(); confetti(); } else sfx.lose();
+  openCard(`<span class="chi c0">∞</span><p class="kicker">Марафон окончен</p><h2>${rec ? 'Новый рекорд!' : 'Ходы закончились'}</h2>
+    <div class="stats"><div><small>Очки</small><b>${game.score}</b></div><div><small>${rec ? 'Прошлый рекорд' : 'Рекорд'}</small><b>${rec ? old : save.marathon}</b></div></div>
+    <p class="tip">${rec ? 'Попробуйте побить его ещё раз.' : `До рекорда не хватило ${save.marathon - game.score} очков.`}</p>
+    <div class="actions"><button class="btn" data-again>Ещё раз</button><button class="btn ghost" data-menu>В меню</button></div>`, card => {
+    card.querySelector('[data-again]').onclick = () => { closeCard(); startMarathon(); };
+    card.querySelector('[data-menu]').onclick = () => { closeCard(); menu(); };
+  });
+}
 function lose() {
+  if (mode === 'marathon') return marathonEnd();
   sfx.lose();
+  const boom = game.boom;
   const list = game.goals().map(g => `<li class="${g.done ? 'done' : 'miss'}">${goalIcon(g)}<span>${goalText(g, true).replace(/\s\(\d+\)$/, '')}${g.done ? ' ✓' : ` — ${g.left !== undefined ? `осталось ${g.left}` : `${g.have} из ${g.need}`}`}</span></li>`).join('');
   openCard(`<p class="kicker">Уровень ${level.n}</p>
-    <h2>Ходы закончились</h2>
-    <p>Совсем чуть-чуть не хватило — попробуйте ещё раз.</p>
+    <h2>${boom ? 'Бомба взорвалась!' : 'Ходы закончились'}</h2>
+    <p>${boom ? 'Счётчик часовой бомбы дошёл до нуля. Убирайте плитки с таймером раньше — особенно красные.' : 'Совсем чуть-чуть не хватило — попробуйте ещё раз.'}</p>
     <ul>${list}</ul>
-    <p class="tip">Совет: длинные цепочки дают бомбы, а бомбы расчищают углы.</p>
+    <p class="tip">Совет: длинные цепочки дают бомбы, а молоток (🔨) выручает в трудную минуту.</p>
     <div class="actions">
       <button class="btn" data-again>Ещё раз</button>
       <button class="btn ghost" data-map>К уровням</button>
     </div>`, card => {
-    card.querySelector('[data-again]').onclick = () => { closeCard(); start(level.n); };
-    card.querySelector('[data-map]').onclick = () => { closeCard(); map(); };
+    card.querySelector('[data-again]').onclick = () => { closeCard(); again(); };
+    card.querySelector('[data-map]').onclick = () => { closeCard(); mode === 'daily' ? menu() : map(); };
   });
 }
 
 // ---------- buttons ----------
+$('#marathon').onclick = startMarathon;
+$('#daily').onclick = startDaily;
 $('#play').onclick = () => { const n = nextLevel(); totalStars() ? map() : start(n); };
 $('#map-back').onclick = menu;
-$('#to-map').onclick = () => { clearHint(); map(); };
-$('#restart').onclick = () => { if (!busy) start(level.n); };
+$('#to-map').onclick = () => { clearHint(); setHammer(false); mode === 'level' ? map() : menu(); };
+$('#restart').onclick = () => { if (!busy) again(); };
 $('#sound').onclick = () => { save.sound = !save.sound; store(); updateHud(); if (save.sound) sfx.pick(3); };
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && !$('#overlay').hidden) $('#overlay [data-go], #overlay [data-map]')?.click();
 });
 
 // hooks for automated tests
-window.summa = { start, map, menu, submit, get game() { return game; }, set game(g) { /* set by start */ }, save, LEVELS };
+window.summa = { start, startMarathon, startDaily, rulesCard, map, menu, submit, get game() { return game; }, set game(g) { /* set by start */ }, save, LEVELS };
 menu();

@@ -1,5 +1,6 @@
 // Level balancing: a bot plays every level many times and finds the fewest moves it can still win with.
 // Run: node tools/balance.mjs            → prints a new MOVES table for logic.js
+//      node tools/balance.mjs from 61     → balances only levels 61 and up, keeps the rest
 //      node tools/balance.mjs check      → win rate of the bot with the current MOVES
 import { LEVELS, MOVES } from '../logic.js';
 import { playOut } from './bot.mjs';
@@ -17,8 +18,10 @@ function winRate(L, moves, runs = RUNS) {
 if (process.argv[2] === 'check') {
   for (const L of LEVELS) console.log(`level ${L.n} (${L.rule} ${L.target}) bot moves ${MOVES[L.n - 1]}: bot wins ${Math.round(winRate(L, MOVES[L.n - 1]) * 100)}%, players get ${L.moves}`);
 } else {
+  const from = process.argv[2] === 'from' ? +process.argv[3] : 1;
   const table = [];
   for (const L of LEVELS) {
+    if (L.n < from) { table.push(MOVES[L.n - 1]); continue; }
     let lo = 4, hi = 40;
     if (winRate(L, hi, 10) < .3) { console.error(`level ${L.n}: too hard even with ${hi} moves`); table.push(hi); continue; }
     while (lo < hi) { const m = (lo + hi) >> 1; if (winRate(L, m) >= goal(L)) hi = m; else lo = m + 1; }

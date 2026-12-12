@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#f6f7fb">
   <title>Сумма — головоломка с цифрами</title>
-  <meta name="description" content="Соединяйте цифры в цепочки: сумма, произведение, кратность. 60 уровней, лёд, камни, кристаллы и бомбы.">
+  <meta name="description" content="Соединяйте цифры в цепочки: сумма, произведение, кратность и лесенка. 100 уровней: лёд, камни, замки, часовые бомбы, марафон и задача дня.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800;900&display=swap" rel="stylesheet">
@@ -29,8 +29,12 @@
       </div>
       <div class="ch-row" id="ch-row" aria-hidden="true"></div>
       <button id="play" class="btn big shine">Играть</button>
+      <div class="modes">
+        <button id="daily" class="mode"><span class="mi">📅</span><b>Задача дня</b><small id="daily-st"></small></button>
+        <button id="marathon" class="mode"><span class="mi">∞</span><b>Марафон</b><small id="marathon-rec"></small></button>
+      </div>
       <p class="pill-stars" id="menu-stars"></p>
-      <p class="credits">6 глав · 60 уровней · лёд, камни, кристаллы и бомбы</p>
+      <p class="credits">10 глав · 100 уровней · замки, лесенки, часовые бомбы</p>
     </section>
 
     <section id="map" class="screen" hidden>
@@ -47,7 +51,7 @@
         <button id="to-map" class="icon" aria-label="К уровням">←</button>
         <div class="title-box">
           <small id="lvl-ch">Глава</small>
-          <b>Уровень <span id="lvl-n">1</span></b>
+          <b id="lvl-title">Уровень <span id="lvl-n">1</span></b>
         </div>
         <div class="stat score"><small>Очки</small><b id="score">0</b></div>
         <div class="ring" id="moves-box" title="Осталось ходов">
@@ -78,9 +82,12 @@
       </div>
 
       <footer class="tools">
-        <button id="hint" class="tool"><span class="ti">💡</span>Подсказка <span id="hint-n" class="badge">3</span></button>
+        <button id="hint" class="tool" title="Подсказка" aria-label="Подсказка"><span class="ti">💡</span><span id="hint-n" class="badge">3</span></button>
+        <button id="hammer" class="tool" title="Молоток: разбить одну плитку" aria-label="Молоток"><span class="ti">🔨</span><span id="hammer-n" class="badge">1</span></button>
+        <button id="shuffle" class="tool" title="Перемешать цифры" aria-label="Перемешать"><span class="ti">🔀</span><span id="shuffle-n" class="badge">1</span></button>
+        <button id="rules" class="tool" title="Правила" aria-label="Правила"><span class="ti q">?</span></button>
         <button id="sound" class="tool" aria-label="Звук"><span class="ti" id="sound-i">🔊</span></button>
-        <button id="restart" class="tool"><span class="ti">↻</span>Заново</button>
+        <button id="restart" class="tool" title="Заново" aria-label="Заново"><span class="ti">↻</span></button>
       </footer>
     </section>
 
