@@ -529,5 +529,6 @@ html[data-theme="9"] .title-box small, .chapter.ch9 .how { color: #ffc21a; filte
 .install {
   border: 2px dashed var(--line2); background: transparent; border-radius: 14px; padding: 10px 18px; font-weight: 900; color: var(--ink);
 }
+a.install { text-decoration: none; display: inline-block; }
 .install:active { transform: translateY(2px); }
 @media (display-mode: standalone) { #app { padding-top: max(20px, env(safe-area-inset-top)); } }
