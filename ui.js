@@ -264,7 +264,7 @@ function goalText(g, long = false) {
     case 'stones': return long ? `Разбить все камни (${g.left})` : `${g.left}`;
     case 'gems': return long ? `Опустить на дно ${g.need} кристалл${g.need < 5 ? 'а' : 'ов'}` : `${g.have}/${g.need}`;
     case 'locks': return long ? `Открыть все замки (${g.left})` : `${g.left}`;
-    case 'timers': return long ? `Обезвредить ${g.need} часовые бомбы` : `${Math.min(g.have, g.need)}/${g.need}`;
+    case 'timers': return long ? `Обезвредить часовые бомбы: ${g.need}` : `${Math.min(g.have, g.need)}/${g.need}`;
   }
 }
 const goalIcon = g => g.kind === 'score' ? '<span class="gi score">★</span>'

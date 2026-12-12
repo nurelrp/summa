@@ -1,0 +1,89 @@
+# Builds the Flutter version of the game (folder app/) for Android and iOS.
+name: Flutter app
+
+on:
+  push:
+    branches: [main]
+    paths: ['app/**', '.github/workflows/flutter.yml']
+  workflow_dispatch:
+
+env:
+  FLUTTER_VERSION: '3.50.3'
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter analyze
+      - run: flutter test
+
+  android:
+    needs: test
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - name: Release key from secrets
+        id: key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload.p12"
+            echo "file=$RUNNER_TEMP/upload.p12" >> "$GITHUB_OUTPUT"
+          else
+            echo "No release key in secrets: the build is signed with a debug key (fine for testing, not for Google Play)"
+          fi
+      - name: Build .apk and .aab
+        env:
+          KEYSTORE_FILE: ${{ steps.key.outputs.file }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+        run: |
+          [ -n "$KEYSTORE_FILE" ] || unset KEYSTORE_FILE
+          flutter build apk --release --build-number=${{ github.run_number }}
+          flutter build appbundle --release --build-number=${{ github.run_number }}
+          mkdir -p ../out
+          cp build/app/outputs/flutter-apk/app-release.apk ../out/summa-flutter.apk
+          cp build/app/outputs/bundle/release/app-release.aab ../out/summa-flutter.aab
+      - uses: actions/upload-artifact@v4
+        with:
+          name: summa-flutter-android
+          path: out/
+
+  ios:
+    needs: test
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      # an unsigned build proves the iOS app compiles; signing needs an Apple developer account
+      - run: flutter build ios --release --no-codesign --build-number=${{ github.run_number }}
