@@ -39,7 +39,7 @@ const save = (() => {
 })();
 const store = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch { /* private mode */ } };
 const starsOf = n => save.stars[n] || 0;
-const unlocked = n => n === 1 || starsOf(n - 1) > 0;
+const unlocked = () => true;                           // every level is open from the start
 const totalStars = () => Object.values(save.stars).reduce((a, b) => a + b, 0);
 const nextLevel = () => { for (const L of LEVELS) if (!starsOf(L.n)) return L.n; return 60; };
 
