@@ -10,11 +10,12 @@ const gold = Color(0xFFFFC21A), goldD = Color(0xFFD49C00);
 const gemC = Color(0xFFA560E8), gemD = Color(0xFF7F42BF);
 
 // Nunito is a variable font: the weight is set through the 'wght' axis
+// In the «Bright» style the same calls draw Manrope (its weights stop at 800).
 TextStyle nunito(double size, {int weight = 800, Color? color, double? height, double? spacing}) => TextStyle(
-      fontFamily: 'Nunito',
+      fontFamily: isBright ? 'Manrope' : 'Nunito',
       fontSize: size,
       fontWeight: FontWeight.values[((weight ~/ 100) - 1).clamp(0, 8)],
-      fontVariations: [FontVariation('wght', weight.toDouble())],
+      fontVariations: [FontVariation('wght', isBright ? weight.clamp(200, 800).toDouble() : weight.toDouble())],
       color: color,
       height: height,
       letterSpacing: spacing,
@@ -51,6 +52,7 @@ class ChapterTheme {
   final bool dark;
   final double frameWidth, patternFade;
   final BorderRadius frameRadius;
+  final List<Color>? mesh; // «Bright» style: base colour and three spots of the gradient behind the screen
   const ChapterTheme({
     this.ci = -1,
     required this.bg,
@@ -66,6 +68,7 @@ class ChapterTheme {
     this.frameWidth = 2,
     this.patternFade = 1,
     this.frameRadius = const BorderRadius.all(Radius.circular(24)),
+    this.mesh,
   });
 }
 
@@ -90,8 +93,85 @@ const _baseDark = ChapterTheme(
   ink: Color(0xFFEEF1F7), muted: Color(0xFF9AA3B8), frame: Color(0xFF2C3344), frameD: Color(0xFF2C3344), pattern: Pattern.none, dark: true,
 );
 
-ChapterTheme get baseTheme => isDark ? _baseDark : _baseLight;
-ChapterTheme themeOf(int ci) => isDark ? _darkThemes[ci] : _lightThemes[ci];
+ChapterTheme get baseTheme => isBright ? _bright(-1) : isDark ? _baseDark : _baseLight;
+ChapterTheme themeOf(int ci) => isBright ? _bright(ci) : isDark ? _darkThemes[ci] : _lightThemes[ci];
+
+// ---------- the «Bright» style (Settings → Style): mesh gradient, white bento cards, soft shadows ----------
+bool get isBright => save.look == 'bright';
+const navy = Color(0xFF1A1530);
+
+ChapterTheme _bright(int ci) {
+  final tint = ci < 0 ? null : chColors[ci];
+  if (isDark) {
+    return ChapterTheme(
+      ci: ci, bg: const Color(0xFF2A2140), card: const Color(0xFF221A36), line: const Color(0xFF352B4F), line2: const Color(0xFF43385F),
+      ink: const Color(0xFFF4F1FF), muted: const Color(0xFFB3A9D6), frame: const Color(0xFF221A36), frameD: const Color(0x66000000),
+      pattern: Pattern.none, dark: true, frameRadius: const BorderRadius.all(Radius.circular(28)),
+      mesh: [const Color(0xFF1B1233), const Color(0xFFA3346B), tint == null ? const Color(0xFFA86A1E) : Color.lerp(tint, const Color(0xFF1B1233), .45)!, const Color(0xFF3B2FA8)],
+    );
+  }
+  return ChapterTheme(
+    ci: ci, bg: const Color(0xFFFFF3F1), line: const Color(0xFFF3E4EC), line2: const Color(0xFFE6D3E1),
+    ink: navy, muted: const Color(0xFF6C6488), frame: Colors.white, frameD: const Color(0x2946145A),
+    pattern: Pattern.none, frameRadius: const BorderRadius.all(Radius.circular(28)),
+    mesh: [const Color(0xFFFF8A7A), const Color(0xFFFF6B9A), tint == null ? const Color(0xFFFFB347) : Color.lerp(tint, const Color(0xFFFFB347), .25)!, const Color(0xFF6A5CFF)],
+  );
+}
+
+// text that sits right on the screen background: white over the mesh
+Color onBg(ChapterTheme th, Color c) => th.mesh != null ? Colors.white : c;
+
+// the screen background: the chapter pattern, or the slowly drifting mesh in the «Bright» style
+class Backdrop extends StatefulWidget {
+  final ChapterTheme th;
+  const Backdrop(this.th, {super.key});
+  @override
+  State<Backdrop> createState() => _BackdropState();
+}
+
+class _BackdropState extends State<Backdrop> with SingleTickerProviderStateMixin {
+  late final AnimationController drift = AnimationController(vsync: this, duration: const Duration(seconds: 20));
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.th.mesh != null && !(WidgetsBinding.instance.platformDispatcher.accessibilityFeatures.disableAnimations)) drift.repeat(reverse: true);
+  }
+
+  @override
+  void didUpdateWidget(Backdrop old) {
+    super.didUpdateWidget(old);
+    if (widget.th.mesh != null && !drift.isAnimating && !(WidgetsBinding.instance.platformDispatcher.accessibilityFeatures.disableAnimations)) drift.repeat(reverse: true);
+    if (widget.th.mesh == null) drift.stop();
+  }
+
+  @override
+  void dispose() {
+    drift.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final th = widget.th, m = th.mesh;
+    if (m == null) return CustomPaint(painter: PatternPainter(th.pattern, th.patternFade));
+    Widget spot(Alignment a, Color c, double r) => Positioned.fill(
+          child: DecoratedBox(decoration: BoxDecoration(gradient: RadialGradient(center: a, radius: r, colors: [c, c.withValues(alpha: 0)]))),
+        );
+    return AnimatedBuilder(
+      animation: drift,
+      builder: (_, _) {
+        final k = Curves.easeInOut.transform(drift.value);
+        return Stack(children: [
+          Positioned.fill(child: ColoredBox(color: m[0])),
+          spot(Alignment(-1.0 + .3 * k, -1.0 + .2 * k), m[1], 1.25),
+          spot(Alignment(1.1 - .25 * k, -.3 + .3 * k), m[2], 1.1),
+          spot(Alignment(-.2 + .3 * k, 1.25 - .2 * k), m[3], 1.35),
+        ]);
+      },
+    );
+  }
+}
 
 const _lightThemes = [
   ChapterTheme(ci: 0, bg: Color(0xFFFFF3EE), line: Color(0xFFF7DDD3), line2: Color(0xFFEFC9BB), frame: Color(0xFFFFC9B8), frameD: Color(0xFFFFB39D), pattern: Pattern.plus),
@@ -266,9 +346,20 @@ class PatternPainter extends CustomPainter {
 }
 
 // a flat chunky box: solid face with a darker bottom edge
-BoxDecoration chunky(Color face, Color edge, {double radius = 16, double depth = 4, Border? border}) => BoxDecoration(
-      color: face,
-      borderRadius: BorderRadius.circular(radius),
-      border: border,
-      boxShadow: [BoxShadow(color: edge, offset: Offset(0, depth))],
-    );
+// In the «Bright» style the edge becomes a soft shadow.
+BoxDecoration chunky(Color face, Color edge, {double radius = 16, double depth = 4, Border? border}) => isBright
+    ? BoxDecoration(
+        color: face,
+        borderRadius: BorderRadius.circular(radius + 2),
+        boxShadow: [BoxShadow(color: (isDark ? Colors.black : const Color(0xFF46145A)).withValues(alpha: isDark ? .3 : .14), blurRadius: depth * 3, offset: Offset(0, depth))],
+      )
+    : BoxDecoration(
+        color: face,
+        borderRadius: BorderRadius.circular(radius),
+        border: border,
+        boxShadow: [BoxShadow(color: edge, offset: Offset(0, depth))],
+      );
+
+// a screen over its backdrop: the «Bright» mesh fills the whole screen, under the status bar too
+Widget withBackdrop(ChapterTheme th, Widget scaffold) =>
+    th.mesh == null ? scaffold : Stack(children: [Positioned.fill(child: Backdrop(th)), scaffold]);

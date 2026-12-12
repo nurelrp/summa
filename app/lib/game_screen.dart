@@ -624,10 +624,10 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
         if (!didPop) _endlessEnd();
       },
       child: Scaffold(
-        backgroundColor: th.bg,
+        backgroundColor: th.mesh != null ? Colors.transparent : th.bg,
         body: Stack(
           children: [
-            Positioned.fill(child: CustomPaint(painter: PatternPainter(th.pattern, th.patternFade))),
+            Positioned.fill(child: Backdrop(th)),
             SafeArea(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
@@ -723,13 +723,13 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
                 sub,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: nunito(12.5, weight: 700, color: accentInk(th)),
+                style: nunito(12.5, weight: 700, color: onBg(th, accentInk(th))),
               ),
               // long titles ("Бесконечная игра") shrink instead of being cut
               FittedBox(
                 fit: BoxFit.scaleDown,
                 alignment: Alignment.centerLeft,
-                child: Text(title, maxLines: 1, style: nunito(19, weight: 900, color: th.ink)),
+                child: Text(title, maxLines: 1, style: nunito(19, weight: 900, color: onBg(th, th.ink))),
               ),
             ],
           ),
@@ -1075,7 +1075,7 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
         borderRadius: th.frameRadius,
         border: hazard ? null : Border.all(color: th.frame, width: th.frameWidth),
         boxShadow: [
-          BoxShadow(color: th.frameD, offset: const Offset(0, 5)),
+          BoxShadow(color: th.frameD, offset: Offset(0, isBright ? 10 : 5), blurRadius: isBright ? 26 : 0),
           if (level.chapter == 10) BoxShadow(color: gold.withValues(alpha: .18), blurRadius: 40),
         ],
       ),

@@ -587,6 +587,7 @@ class _SettingsCardState extends State<SettingsCard> {
             if (save.vibrate) HapticFeedback.mediumImpact();
           })),
       _gap(4),
+      choice(tr('Оформление', 'Style'), [(tr('Классика', 'Classic'), 'classic'), (tr('Яркое', 'Bright'), 'bright')], save.look, (v) => _set(() => save.look = v!)),
       choice(tr('Тема', 'Theme'), [(tr('Авто', 'Auto'), 'auto'), (tr('Светлая', 'Light'), 'light'), (tr('Тёмная', 'Dark'), 'dark')], save.theme, (v) => _set(() => save.theme = v!)),
       choice(tr('Язык', 'Language'), [('Русский', 'ru'), ('English', 'en')], isEn ? 'en' : 'ru', (v) => _set(() => save.lang = v)),
       Center(

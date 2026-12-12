@@ -671,3 +671,122 @@ a.install { text-decoration: none; display: inline-block; }
 .name-in { width: 100%; box-sizing: border-box; font: inherit; font-weight: 800; font-size: 1.1rem; padding: 12px 14px; border-radius: 14px; border: 2px solid var(--line); background: var(--bg); color: var(--ink); margin: 6px 0 4px; text-align: center; }
 .name-in:focus { outline: none; border-color: var(--acc); }
 .lb-tabs button { font-size: .82rem; white-space: nowrap; padding-left: 6px; padding-right: 6px; }
+
+/* =====================================================================================
+   «Яркое» (Settings → Style → Bright): a mesh-gradient background, white bento cards with
+   soft shadows instead of chunky edges, flat tiles and Manrope. Turned on by html[data-look="bright"];
+   the classic look above stays untouched.
+   ===================================================================================== */
+@font-face { font-family: Manrope; font-style: normal; font-weight: 600 800; font-display: swap; src: url(fonts/manrope-cyrillic.woff2) format("woff2"); unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
+@font-face { font-family: Manrope; font-style: normal; font-weight: 600 800; font-display: swap; src: url(fonts/manrope-latin.woff2) format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+
+html[data-look="bright"]:not(#_) {
+  --bg: #fff3f1; --card: #ffffff; --line: #f3e4ec; --line2: #e6d3e1; --ink: #1a1530; --muted: #6c6488; --text2: #3d3658;
+  --chip: #1a1530; --shade: rgba(26, 21, 48, .5); --star-ink: #c48a00;
+  --navy: #1a1530; --soft: 0 10px 26px rgba(70, 20, 90, .16); --soft-s: 0 4px 12px rgba(70, 20, 90, .12);
+  --m1: #ff6b9a; --m2: #ffb347; --m3: #6a5cff; --m0: #ff8a7a;
+  --pat: none; --frame: transparent; --frame-d: transparent;
+  font-family: Manrope, Nunito, system-ui, sans-serif;
+  background: var(--m0); color-scheme: light;
+}
+/* every chapter keeps its colour: it becomes one of the three spots of the mesh */
+html[data-look="bright"][data-theme]:not(#_) { --m2: color-mix(in srgb, var(--tint, #ffb347) 75%, #ffb347); }
+html[data-look="bright"][data-theme="6"] { --tint: #5b6478; } html[data-look="bright"][data-theme="10"] { --tint: #2d5bd8; }
+html[data-look="bright"][data-dark]:not(#_) {
+  --bg: #2a2140; --card: #221a36; --line: #352b4f; --line2: #43385f; --ink: #f4f1ff; --muted: #b3a9d6; --text2: #d8d2ee;
+  --chip: #0f0b1c; --shade: rgba(8, 5, 18, .7); --star-ink: #ffc21a;
+  --soft: 0 10px 26px rgba(0, 0, 0, .35); --soft-s: 0 4px 12px rgba(0, 0, 0, .3);
+  --m1: #a3346b; --m2: #a86a1e; --m3: #3b2fa8; --m0: #1b1233; color-scheme: dark;
+}
+html[data-look="bright"][data-dark][data-theme]:not(#_) { --m2: color-mix(in srgb, var(--tint, #a86a1e) 55%, #1b1233); }
+html[data-look="bright"] body, html[data-look="bright"][data-theme] body { background: transparent; }
+
+/* the mesh: three soft spots that drift slowly */
+html[data-look="bright"] .bg {
+  display: block; position: fixed; inset: 0; z-index: -1; overflow: hidden; background: var(--m0); transition: background .5s;
+}
+html[data-look="bright"] .bg .digits { display: none; }
+html[data-look="bright"] .blob { position: absolute; border-radius: 50%; filter: blur(60px); opacity: .95; transition: background .6s; }
+html[data-look="bright"] .b1 { width: 80vmax; height: 70vmax; left: -30vmax; top: -30vmax; background: var(--m1); animation: drift1 18s ease-in-out infinite alternate; }
+html[data-look="bright"] .b2 { width: 70vmax; height: 60vmax; right: -30vmax; top: 5vmax; background: var(--m2); animation: drift2 22s ease-in-out infinite alternate; }
+html[data-look="bright"] .b3 { width: 90vmax; height: 70vmax; left: -10vmax; bottom: -45vmax; background: var(--m3); animation: drift3 26s ease-in-out infinite alternate; }
+@keyframes drift1 { to { transform: translate(12vmax, 8vmax) scale(1.1); } }
+@keyframes drift2 { to { transform: translate(-10vmax, 12vmax) scale(.9); } }
+@keyframes drift3 { to { transform: translate(8vmax, -10vmax) scale(1.08); } }
+
+/* bento cards: white, rounded, soft shadow, no chunky edge */
+html[data-look="bright"] :is(.icon, .stat, .rule, .goal, .mode, .mini, .tool, .chapter, .card, .pill-stars, .set-row, .seg) {
+  border-color: transparent; box-shadow: var(--soft-s);
+}
+html[data-look="bright"] :is(.mode, .mini, .chapter, .rule) { box-shadow: var(--soft); border-radius: 24px; }
+html[data-look="bright"] .card { border-radius: 30px; box-shadow: 0 24px 60px rgba(26, 21, 48, .35); }
+html[data-look="bright"] :is(.icon, .tool, .mode, .mini, .lv):active { transform: scale(.96); box-shadow: var(--soft-s); }
+html[data-look="bright"] .chapter { background-color: var(--card); }
+html[data-look="bright"] .card :is(.rule-box, .stats div, li, .demo, .ach, .set-row, .seg, .vs) { border-color: transparent; background: var(--bg); }
+html[data-look="bright"] .card li.done { background: var(--done-bg); }
+html[data-look="bright"] .ach.on { box-shadow: inset 0 0 0 2px var(--gold); background: var(--card); }
+
+/* buttons: the main one is deep navy, like a phone OS button */
+html[data-look="bright"] .btn { background: var(--navy); box-shadow: 0 10px 24px rgba(26, 21, 48, .32); border-radius: 20px; text-transform: none; letter-spacing: 0; font-weight: 800; }
+html[data-look="bright"][data-dark] .btn { background: #fff; color: #1a1530; box-shadow: 0 10px 24px rgba(0, 0, 0, .4); }
+html[data-look="bright"] .btn:active { transform: scale(.97); box-shadow: 0 4px 10px rgba(26, 21, 48, .3); }
+html[data-look="bright"] .btn.ghost { background: var(--bg); color: var(--ink); box-shadow: none; }
+html[data-look="bright"] .btn.big { border-radius: 24px; padding: 20px 64px; font-size: 1.3rem; }
+html[data-look="bright"] .btn.shine { animation: none; }
+
+/* text that sits right on the gradient is white */
+html[data-look="bright"] :is(.tagline, .credits, .bar h2, .title-box b, .title-box small, #menu .install) { color: #fff; text-shadow: 0 2px 14px rgba(60, 10, 60, .3); }
+html[data-look="bright"][data-theme] .title-box small { color: #fff; filter: none; opacity: .85; }
+html[data-look="bright"] .install { border-color: rgba(255, 255, 255, .6); }
+
+/* the logo: big white letters instead of tiles */
+html[data-look="bright"] .logo { gap: 0; }
+html[data-look="bright"] .logo .t {
+  width: auto; height: auto; background: none !important; box-shadow: none !important; color: #fff !important;
+  font-family: Manrope, sans-serif; font-weight: 800; font-size: 5.2rem; letter-spacing: -.05em; line-height: 1;
+  text-shadow: 0 8px 30px rgba(80, 20, 90, .3); animation: none;
+}
+html[data-look="bright"] .logo .t.acc { color: #fff !important; }
+html[data-look="bright"] .chi { box-shadow: none !important; border-radius: 14px; }
+html[data-look="bright"] .ch-row .chi { box-shadow: 0 6px 14px rgba(70, 20, 90, .2) !important; }
+
+/* menu: the three modes and the rows read as one bento grid */
+html[data-look="bright"] .mode .mi, html[data-look="bright"] .mini .mi { background: var(--bg); }
+html[data-look="bright"] .mode.done, html[data-look="bright"] .mini.done { box-shadow: var(--soft), inset 0 0 0 2px var(--ok); }
+
+/* game screen */
+html[data-look="bright"] .board::before { border: 0; border-radius: 28px; background: var(--card); box-shadow: var(--soft); inset: -12px; }
+html[data-look="bright"][data-theme="8"] .board::before { background: var(--card); border: 0; inset: -12px; }
+html[data-look="bright"] .board::after { background: radial-gradient(circle at center, var(--bg) 0 40%, transparent 41%) 0 0 / var(--cell) var(--cell); }
+html[data-look="bright"] .target { box-shadow: none; border-radius: 18px; }
+html[data-look="bright"] .running { border: 0; background: var(--bg); }
+html[data-look="bright"] .running.ok { background: var(--ok); } html[data-look="bright"] .running.over { background: var(--acc); }
+html[data-look="bright"] .ring .track { stroke: var(--line); fill: var(--card); }
+html[data-look="bright"] .ring { filter: drop-shadow(0 6px 12px rgba(70, 20, 90, .18)); }
+html[data-look="bright"] .ring b, html[data-look="bright"] .ring small { color: var(--ink); }
+html[data-look="bright"] .tool.active { background: var(--gold); box-shadow: var(--soft-s); }
+html[data-look="bright"] .badge { border-color: var(--card); }
+
+/* flat tiles: solid colour, no bottom edge; the chosen ones lift and get a navy ring */
+html[data-look="bright"] .tile .face { box-shadow: none; border-radius: 15px; font-family: Manrope, sans-serif; font-weight: 800; }
+html[data-look="bright"] .tile.sel .face { transform: scale(1.07); box-shadow: 0 0 0 3px var(--card), 0 0 0 6px var(--navy), 0 8px 16px rgba(26, 21, 48, .3); }
+html[data-look="bright"][data-dark] .tile.sel .face { box-shadow: 0 0 0 3px var(--card), 0 0 0 6px #fff, 0 8px 16px rgba(0, 0, 0, .4); }
+html[data-look="bright"] .tile.sel.good .face { box-shadow: 0 0 0 3px var(--card), 0 0 0 6px var(--ok), 0 8px 16px rgba(26, 21, 48, .3); }
+html[data-look="bright"] .tile.hint .face, html[data-look="bright"] .tile.tut .face { box-shadow: 0 0 0 3px var(--card), 0 0 0 6px var(--gold); }
+html[data-look="bright"] .tile.timer .face { box-shadow: inset 0 0 0 3px rgba(255, 138, 31, .9); }
+html[data-look="bright"] .tile.gem .face::before { box-shadow: inset 6px 6px 0 rgba(255, 255, 255, .35); }
+html[data-look="bright"] .line polyline { stroke: var(--navy); stroke-opacity: .55; stroke-width: 10; }
+html[data-look="bright"][data-dark] .line polyline { stroke: #fff; }
+html[data-look="bright"] .line.ok polyline { stroke: var(--ok); stroke-opacity: .8; }
+html[data-look="bright"] .line circle { fill: var(--navy); opacity: .6; }
+html[data-look="bright"] .mt { box-shadow: none; border-radius: 10px; }
+
+/* level map */
+html[data-look="bright"] .lv { border: 0; box-shadow: none; background: var(--bg); border-radius: 16px; }
+html[data-look="bright"] .lv:has(.st i) { box-shadow: none; }
+html[data-look="bright"] .lv.next { background: var(--navy); color: #fff; box-shadow: 0 6px 14px rgba(26, 21, 48, .3); animation: none; }
+html[data-look="bright"][data-dark] .lv.next { background: #fff; color: #1a1530; }
+html[data-look="bright"] .lv.lock { background: transparent; box-shadow: inset 0 0 0 2px var(--line); }
+html[data-look="bright"] .progress { background: var(--bg); }
+html[data-look="bright"] .seg button.on { box-shadow: var(--soft-s); }
+@media (prefers-reduced-motion: reduce) { html[data-look="bright"] .blob { animation: none; } }

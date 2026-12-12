@@ -57,7 +57,7 @@ class _SummaAppState extends State<SummaApp> with WidgetsBindingObserver {
           title: 'Numo',
           navigatorKey: navKey,
           debugShowCheckedModeBanner: false,
-          theme: ThemeData(fontFamily: 'Nunito', scaffoldBackgroundColor: baseTheme.bg, colorScheme: ColorScheme.fromSeed(seedColor: acc, brightness: isDark ? Brightness.dark : Brightness.light)),
+          theme: ThemeData(fontFamily: isBright ? 'Manrope' : 'Nunito', scaffoldBackgroundColor: baseTheme.bg, colorScheme: ColorScheme.fromSeed(seedColor: acc, brightness: isDark ? Brightness.dark : Brightness.light)),
           // the web may only start audio after a tap, so every tap gives the music a chance to start
           builder: (_, child) => Listener(onPointerDown: (_) => music.sync(), child: PrefsScope(child: child!)),
           home: const MenuScreen(),
@@ -98,8 +98,8 @@ class _MenuScreenState extends State<MenuScreen> with SingleTickerProviderStateM
     final total = save.totalStars, daily = save.daily[today()], streak = save.liveStreak;
     final letters = [('N', const Color(0xFF1E9BE8), const Color(0xFF1577B5)), ('u', const Color(0xFF3DB33D), const Color(0xFF2A8A2A)), ('m', gold, goldD), ('o', acc, accD)];
     final dailySub = daily != null ? tr('${'★' * daily} решена', '${'★' * daily} solved') : tr('уровень ${dailyLevel().n}', 'level ${dailyLevel().n}');
-    return Scaffold(
-      backgroundColor: th.bg,
+    return withBackdrop(th, Scaffold(
+      backgroundColor: th.mesh != null ? Colors.transparent : th.bg,
       body: SafeArea(
         child: Stack(children: [
           Center(
@@ -109,6 +109,9 @@ class _MenuScreenState extends State<MenuScreen> with SingleTickerProviderStateM
                 constraints: const BoxConstraints(maxWidth: 420),
                 child: Column(children: [
                   const SizedBox(height: 44), // clear of the settings button when the menu scrolls
+                  if (isBright)
+                    Text('Numo', style: nunito(84, weight: 800, color: Colors.white, height: 1.05, spacing: -4).copyWith(shadows: const [Shadow(color: Color(0x4D50145A), blurRadius: 30, offset: Offset(0, 8))]))
+                  else
                   AnimatedBuilder(
                     animation: bob,
                     builder: (_, _) => Row(mainAxisAlignment: MainAxisAlignment.center, children: [
@@ -127,18 +130,20 @@ class _MenuScreenState extends State<MenuScreen> with SingleTickerProviderStateM
                     ]),
                   ),
                   const SizedBox(height: 18),
-                  Text(tr('Головоломка, где цифры\nскладываются в цепочки', 'A puzzle where digits\nadd up into chains'), textAlign: TextAlign.center, style: nunito(18, weight: 700, color: th.muted, height: 1.45)),
+                  Text(tr('Головоломка, где цифры\nскладываются в цепочки', 'A puzzle where digits\nadd up into chains'), textAlign: TextAlign.center, style: nunito(18, weight: 700, color: onBg(th, th.muted), height: 1.45)),
                   const SizedBox(height: 22),
                   Wrap(alignment: WrapAlignment.center, spacing: 9, runSpacing: 9, children: [for (var i = 0; i < chapters.length; i++) ChapterIcon(i, 40)]),
                   const SizedBox(height: 26),
                   Chunky(
                     onTap: () => total > 0 ? _open(const MapScreen()) : _open(GameScreen(n: save.nextLevel)),
-                    face: acc,
-                    edge: accD,
-                    radius: 18,
+                    face: isBright ? (isDark ? Colors.white : navy) : acc,
+                    edge: isBright ? navy : accD,
+                    radius: isBright ? 22 : 18,
                     depth: 6,
                     padding: const EdgeInsets.symmetric(horizontal: 60, vertical: 18),
-                    child: Text(total > 0 ? tr('ПРОДОЛЖИТЬ', 'CONTINUE') : tr('ИГРАТЬ', 'PLAY'), style: nunito(21, weight: 900, color: Colors.white, spacing: 1)),
+                    child: isBright
+                        ? Text(total > 0 ? tr('Продолжить', 'Continue') : tr('Играть', 'Play'), style: nunito(21, weight: 800, color: isDark ? navy : Colors.white))
+                        : Text(total > 0 ? tr('ПРОДОЛЖИТЬ', 'CONTINUE') : tr('ИГРАТЬ', 'PLAY'), style: nunito(21, weight: 900, color: Colors.white, spacing: 1)),
                   ),
                   const SizedBox(height: 18),
                   IntrinsicHeight(
@@ -171,7 +176,7 @@ class _MenuScreenState extends State<MenuScreen> with SingleTickerProviderStateM
                       child: Text(tr('★ $total из ${levels.length * 3}', '★ $total of ${levels.length * 3}'), style: nunito(16, weight: 900, color: starInk(th))),
                     ),
                   const SizedBox(height: 14),
-                  Text(tr('11 глав · 110 уровней · замки, лесенки, часовые бомбы', '11 chapters · 110 levels · locks, ladders, time bombs'), textAlign: TextAlign.center, style: nunito(14, weight: 600, color: th.muted)),
+                  Text(tr('11 глав · 110 уровней · замки, лесенки, часовые бомбы', '11 chapters · 110 levels · locks, ladders, time bombs'), textAlign: TextAlign.center, style: nunito(14, weight: 600, color: onBg(th, th.muted))),
                 ]),
               ),
             ),
@@ -192,7 +197,7 @@ class _MenuScreenState extends State<MenuScreen> with SingleTickerProviderStateM
           ),
         ]),
       ),
-    );
+    ));
   }
 
   Widget _mode(String icon, String title, String sub, bool done, VoidCallback onTap, {String? extra}) {
@@ -272,8 +277,8 @@ class _MapScreenState extends State<MapScreen> {
   Widget build(BuildContext context) {
     watchPrefs(context);
     final th = baseTheme;
-    return Scaffold(
-      backgroundColor: th.bg,
+    return withBackdrop(th, Scaffold(
+      backgroundColor: th.mesh != null ? Colors.transparent : th.bg,
       body: SafeArea(
         child: Column(children: [
           Padding(
@@ -290,7 +295,7 @@ class _MapScreenState extends State<MapScreen> {
                 child: Icon(Icons.arrow_back_rounded, color: th.ink, size: 22),
               ),
               const SizedBox(width: 12),
-              Expanded(child: Text(tr('Уровни', 'Levels'), style: nunito(24, weight: 900, color: th.ink))),
+              Expanded(child: Text(tr('Уровни', 'Levels'), style: nunito(24, weight: 900, color: onBg(th, th.ink)))),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
                 decoration: BoxDecoration(color: th.card, borderRadius: BorderRadius.circular(99), border: Border.all(color: th.line, width: 2)),
@@ -312,7 +317,7 @@ class _MapScreenState extends State<MapScreen> {
           ),
         ]),
       ),
-    );
+    ));
   }
 
   Widget _chapter(int ci) {
@@ -323,7 +328,7 @@ class _MapScreenState extends State<MapScreen> {
     return Container(
       key: keys[ci],
       margin: const EdgeInsets.only(bottom: 16),
-      decoration: BoxDecoration(color: th.bg, borderRadius: BorderRadius.circular(22), border: Border.all(color: th.line, width: 2), boxShadow: [BoxShadow(color: th.line, offset: const Offset(0, 4))]),
+      decoration: isBright ? chunky(th.card, th.line, radius: 24, depth: 8) : BoxDecoration(color: th.bg, borderRadius: BorderRadius.circular(22), border: Border.all(color: th.line, width: 2), boxShadow: [BoxShadow(color: th.line, offset: const Offset(0, 4))]),
       clipBehavior: Clip.antiAlias,
       child: CustomPaint(
         painter: PatternPainter(th.pattern, th.patternFade),

@@ -51,7 +51,7 @@ const SAVE_KEY = 'summa.v1';
 const STATS0 = { chains: 0, bombs: 0, defused: 0, ice: 0, locks: 0, gems: 0, longest: 0, levelsWon: 0 };
 const save = (() => {
   const base = {
-    v: 2, stars: {}, best: {}, seen: {}, daily: {}, sound: true, music: false, vibrate: true, theme: 'auto', lang: null,
+    v: 2, stars: {}, best: {}, seen: {}, daily: {}, sound: true, music: false, vibrate: true, theme: 'auto', look: 'classic', lang: null,
     marathon: 0, endless: 0, endlessChains: 0, streak: { last: '', count: 0, best: 0 }, bonusHints: 0,
     missions: { day: '', have: [0, 0, 0], claimed: false }, stats: { ...STATS0 }, ach: {}, tutorial: false, name: '',
   };
@@ -95,6 +95,7 @@ function paintMeta() { document.querySelector('meta[name=theme-color]')?.setAttr
 function applyLook() {
   const dark = save.theme === 'dark' || (save.theme === 'auto' && darkQ.matches);
   if (dark) document.documentElement.dataset.dark = ''; else delete document.documentElement.dataset.dark;
+  if (save.look === 'bright') document.documentElement.dataset.look = 'bright'; else delete document.documentElement.dataset.look;
   paintMeta();
 }
 darkQ.addEventListener?.('change', applyLook);
@@ -1148,6 +1149,8 @@ function settingsCard() {
   openCard(`<span class="chi gear-i">⚙</span><h2>${t('settings')}</h2>
     <div class="settings">
       ${tog('sound')}${tog('music')}${tog('vibrate')}
+      <p class="set-label">${t('look')}</p>
+      ${seg('look', [['classic', t('lookClassic')], ['bright', t('lookBright')]], save.look)}
       <p class="set-label">${t('theme')}</p>
       ${seg('theme', [['auto', t('themeAuto')], ['light', t('themeLight')], ['dark', t('themeDark')]], save.theme)}
       <p class="set-label">${t('lang')}</p>
@@ -1166,6 +1169,7 @@ function settingsCard() {
     for (const box of card.querySelectorAll('[data-seg]')) for (const b of box.querySelectorAll('button')) b.onclick = () => {
       const v = b.dataset.v;
       if (box.dataset.seg === 'theme') { save.theme = v; store(); applyLook(); }
+      else if (box.dataset.seg === 'look') { save.look = v; store(); applyLook(); }
       else { save.lang = v; store(); applyLang(); relabel(); }
       settingsCard();
     };

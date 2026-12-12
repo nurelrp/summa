@@ -44,9 +44,12 @@ class TileFace extends StatelessWidget {
           decoration: BoxDecoration(
             color: t.lock ? Color.lerp(f, const Color(0xFF9AA0AA), .65) : f,
             borderRadius: BorderRadius.circular(w * .25),
-            boxShadow: [BoxShadow(color: d, offset: Offset(0, selected ? 7 : 4))],
+            // «Bright» style: flat tiles; the chosen ones get a navy (or white) ring and a soft shadow
+            boxShadow: isBright
+                ? (selected ? [BoxShadow(color: Colors.black.withValues(alpha: .3), blurRadius: 12, offset: const Offset(0, 6))] : null)
+                : [BoxShadow(color: d, offset: Offset(0, selected ? 7 : 4))],
             border: selected
-                ? Border.all(color: good ? ok : Colors.white, width: good ? 5 : 4)
+                ? Border.all(color: good ? ok : isBright ? (isDark ? Colors.white : navy) : Colors.white, width: good ? 5 : 4)
                 : hint
                     ? Border.all(color: gold, width: 5)
                     : t.timer > 0
@@ -366,14 +369,17 @@ class _ChunkyState extends State<Chunky> {
         onTap: widget.onTap,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 60),
-          transform: Matrix4.translationValues(0, down ? widget.depth : 0, 0),
+          transform: isBright ? (Matrix4.identity()..scaleByDouble(down ? .97 : 1, down ? .97 : 1, 1, 1)) : Matrix4.translationValues(0, down ? widget.depth : 0, 0),
+          transformAlignment: Alignment.center,
           padding: widget.padding,
-          decoration: BoxDecoration(
-            color: widget.face,
-            borderRadius: BorderRadius.circular(widget.radius),
-            border: widget.border,
-            boxShadow: down ? null : [BoxShadow(color: widget.edge, offset: Offset(0, widget.depth))],
-          ),
+          decoration: isBright
+              ? chunky(widget.face, widget.edge, radius: widget.radius, depth: down ? 2 : widget.depth + 2)
+              : BoxDecoration(
+                  color: widget.face,
+                  borderRadius: BorderRadius.circular(widget.radius),
+                  border: widget.border,
+                  boxShadow: down ? null : [BoxShadow(color: widget.edge, offset: Offset(0, widget.depth))],
+                ),
           child: widget.child,
         ),
       ),
@@ -394,11 +400,13 @@ class BigButton extends StatelessWidget {
       width: double.infinity,
       child: Chunky(
         onTap: onTap,
-        face: ghost ? th.card : acc,
-        edge: ghost ? th.line2 : accD,
-        border: ghost ? Border.all(color: th.line2, width: 2) : null,
+        // «Bright» style: a deep navy main button (white on dark), soft ghost button, normal case
+        face: ghost ? (isBright ? th.bg : th.card) : isBright ? (th.dark ? Colors.white : navy) : acc,
+        edge: ghost ? th.line2 : isBright ? navy : accD,
+        border: ghost && !isBright ? Border.all(color: th.line2, width: 2) : null,
         padding: EdgeInsets.symmetric(horizontal: small ? 10 : 24, vertical: small ? 12 : 14),
-        child: Text(text.toUpperCase(), textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.fade, softWrap: false, style: nunito(small ? 15 : 17, weight: 900, color: ghost ? th.ink : Colors.white, spacing: .6)),
+        child: Text(isBright ? text : text.toUpperCase(), textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.fade, softWrap: false,
+            style: nunito(small ? 15 : 17, weight: 900, color: ghost ? th.ink : isBright && th.dark ? navy : Colors.white, spacing: isBright ? 0 : .6)),
       ),
     );
   }

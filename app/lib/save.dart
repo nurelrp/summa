@@ -11,6 +11,7 @@ class Save {
   Set<int> seen = {};
   bool sound = true, music = false, vibrate = true, tutorial = false;
   String theme = 'auto'; // auto | light | dark
+  String look = 'classic'; // classic | bright (Settings → Style)
   String? lang; // null = follow the device
   String name = ''; // the leaderboard name
   int marathon = 0, endless = 0, endlessChains = 0, bonusHints = 0;
@@ -45,6 +46,7 @@ class Save {
     music = j['music'] as bool? ?? false;
     vibrate = j['vibrate'] as bool? ?? true;
     theme = const ['auto', 'light', 'dark'].contains(j['theme']) ? j['theme'] as String : 'auto';
+    look = j['look'] == 'bright' ? 'bright' : 'classic';
     lang = const ['ru', 'en'].contains(j['lang']) ? j['lang'] as String : null;
     endless = (j['endless'] as num?)?.toInt() ?? 0;
     endlessChains = (j['endlessChains'] as num?)?.toInt() ?? 0;
@@ -87,6 +89,7 @@ class Save {
         'music': music,
         'vibrate': vibrate,
         'theme': theme,
+        'look': look,
         'lang': lang,
         'endless': endless,
         'endlessChains': endlessChains,
