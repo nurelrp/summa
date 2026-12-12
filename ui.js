@@ -3,7 +3,7 @@ import { LEVELS, CHAPTERS, RULES, Game, N } from './logic.js';
 import { best } from './tools/bot.mjs';
 
 const $ = s => document.querySelector(s);
-const CH_COLORS = ['#ff6b4a', '#6ccff6', '#a3acb0', '#ffd166', '#c86bff', '#3ddc97'];
+const CH_COLORS = ['#ff5a3c', '#5ec8f8', '#9aa3b0', '#ffc21a', '#a560e8', '#2fbf71'];
 const HINTS = 3;
 const CH_ICON = ['Σ', '', '', '×', '', '÷'];
 const chi = (ci, extra = '') => `<span class="chi c${ci} ${extra}">${CH_ICON[ci]}</span>`;
@@ -15,7 +15,7 @@ const DESC = {
 };
 const NAME = { sum: 'Сумма', prod: 'Произведение', mult: 'Кратность' };
 const vibrate = ms => { try { if (navigator.userActivation?.hasBeenActive) navigator.vibrate?.(ms); } catch { /* not supported */ } };
-const setChapterColor = ci => document.documentElement.style.setProperty('--chc', CH_COLORS[ci]);
+const setChapterColor = ci => { document.documentElement.style.setProperty('--chc', CH_COLORS[ci]); document.documentElement.dataset.ch = ci; };
 
 // slowly rising digits behind everything
 (() => {
@@ -93,7 +93,7 @@ function map() {
     const lv = LEVELS.filter(L => L.chapter === ci);
     const got = lv.reduce((a, L) => a + starsOf(L.n), 0);
     const sec = document.createElement('section');
-    sec.className = 'chapter' + (unlocked(lv[0].n) ? '' : ' locked');
+    sec.className = `chapter ch${ci}` + (unlocked(lv[0].n) ? '' : ' locked');
     sec.style.setProperty('--ch', CH_COLORS[ci]);
     const done = lv.filter(L => starsOf(L.n)).length;
     sec.innerHTML = `<header>${chi(ci)}<h3><small>Глава ${ci + 1}</small>${ch.name}</h3><span class="got">★ ${got}/30</span></header>
@@ -377,7 +377,7 @@ function submit(path) {
   const gemIds = new Set(game.board.flat().filter(t => t?.t === 'gem').map(t => t.id));
   const stonesHp = new Map(game.board.flat().filter(t => t?.t === 'stone').map(t => [t.id, t.hp]));
   const last = path[path.length - 1];
-  const colors = path.map(p => getComputedStyle(elAt(p).firstChild).color);
+  const colors = path.map(p => getComputedStyle(elAt(p).firstChild).backgroundColor);
   const ev = game.play(path);
   path.forEach((p, i) => shards(p, colors[i], 6));
   busy = true;
@@ -389,7 +389,7 @@ function submit(path) {
   if (ev.blasts.length) {
     sfx.boom(); vibrate([30, 30, 40]);
     board.classList.remove('quake'); void board.offsetWidth; board.classList.add('quake');
-    for (const b of ev.blasts) for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) shards({ r: b.r + dr, c: b.c + dc }, '#ffb347', 3);
+    for (const b of ev.blasts) for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) shards({ r: b.r + dr, c: b.c + dc }, '#ffc21a', 3);
   } else vibrate(15);
   const words = ['', '', '', '', 'Хорошо!', 'Отлично!', 'Супер!', 'Невероятно!'];
   if (ev.n >= 4 || ev.blasts.length) combo(ev.blasts.length > 1 ? 'Цепная реакция!' : ev.blasts.length ? 'Бабах!' : words[Math.min(ev.n, 7)]);
@@ -433,7 +433,7 @@ function combo(text) {
   clearTimeout(combo.t); combo.t = setTimeout(() => { box.innerHTML = ''; }, 1000);
 }
 function confetti() {
-  const box = $('#confetti'), cols = ['#ff6b4a', '#ffd166', '#3ddc97', '#6ccff6', '#c86bff', '#fff'];
+  const box = $('#confetti'), cols = ['#ff5a3c', '#ffc21a', '#2fbf71', '#1e9be8', '#a560e8', '#e8559e'];
   box.innerHTML = '';
   for (let i = 0; i < 90; i++) {
     const d = document.createElement('i');
