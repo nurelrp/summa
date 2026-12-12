@@ -713,7 +713,7 @@ const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent);
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvent = e; $('#install').hidden = false; });
 window.addEventListener('appinstalled', () => { $('#install').hidden = true; toast('Игра установлена!'); });
 if (isIOS && !standalone()) $('#install').hidden = false;
-const APK_RELEASED = false;   // turn on once the signed .apk is published on the Releases page
+const APK_RELEASED = true;   // the signed .apk is on the Releases page
 if (APK_RELEASED && /Android/.test(navigator.userAgent) && !standalone()) $('#apk').hidden = false;
 $('#install').onclick = async () => {
   if (installEvent) { installEvent.prompt(); const r = await installEvent.userChoice; if (r.outcome === 'accepted') $('#install').hidden = true; installEvent = null; return; }
