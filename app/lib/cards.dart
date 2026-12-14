@@ -11,6 +11,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'cloud.dart';
 import 'logic.dart';
+import 'reminder.dart';
 import 'progress.dart';
 import 'save.dart';
 import 'sound.dart';
@@ -621,6 +622,33 @@ class _SettingsCardState extends State<SettingsCard> {
           ]),
         ),
       ),
+      if (remindSupported) ...[
+        toggle(Icons.notifications_active_rounded, tr('Напоминание вечером', 'Evening reminder'), save.remind, () async {
+          final v = !save.remind;
+          if (v && !await askReminderPermission()) {
+            toast(tr('Разрешите уведомления для Numo в настройках телефона', 'Allow notifications for Numo in the phone settings'), important: true);
+            return;
+          }
+          _set(() => save.remind = v);
+          planReminders();
+        }),
+        if (save.remind)
+          Center(
+            child: GestureDetector(
+              onTap: () async {
+                final t = await showTimePicker(context: context, initialTime: TimeOfDay(hour: save.remindAt ~/ 60, minute: save.remindAt % 60), helpText: tr('Во сколько напомнить?', 'When to remind you?'));
+                if (t == null) return;
+                _set(() => save.remindAt = t.hour * 60 + t.minute);
+                planReminders();
+              },
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(8, 0, 8, 10),
+                child: Text(tr('Каждый день в ${timeText(save.remindAt)}, если ещё не играли · изменить', 'Every day at ${timeText(save.remindAt)} unless you played · change'),
+                    textAlign: TextAlign.center, style: nunito(13.5, weight: 800, color: accentInk(th)).copyWith(decoration: TextDecoration.underline, decorationColor: accentInk(th))),
+              ),
+            ),
+          ),
+      ],
       choice(tr('Язык', 'Language'), [('Русский', 'ru'), ('English', 'en')], isEn ? 'en' : 'ru', (v) => _set(() => save.lang = v)),
       Center(
         child: GestureDetector(

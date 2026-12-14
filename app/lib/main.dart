@@ -7,6 +7,7 @@ import 'cloud.dart';
 import 'game_screen.dart';
 import 'logic.dart';
 import 'progress.dart';
+import 'reminder.dart';
 import 'save.dart';
 import 'shop.dart';
 import 'sound.dart';
@@ -37,6 +38,7 @@ class _SummaAppState extends State<SummaApp> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     music.sync();
+    planReminders();
     // a signed-in player gets the cloud copy joined in at start
     if (cloud.signedIn) cloud.sync(pullFirst: true).then((_) => prefsTick.value++, onError: (_) {/* offline: next time */});
   }
@@ -51,7 +53,10 @@ class _SummaAppState extends State<SummaApp> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     music.pause(state != AppLifecycleState.resumed);
-    if (state == AppLifecycleState.paused) cloud.flush(); // the last changes go to the cloud before the app sleeps
+    if (state == AppLifecycleState.paused) {
+      cloud.flush(); // the last changes go to the cloud before the app sleeps
+      planReminders(); // with today's game counted
+    }
   }
 
   // "auto" theme follows the system

@@ -25,6 +25,8 @@ class Save {
   bool missionsClaimed = false;
   Map<String, int> stats = {};
   Map<String, String> ach = {};
+  bool remind = false; // the evening reminder (Android), a setting of this device
+  int remindAt = 19 * 60; // minutes after midnight
   String week = ''; // the league week (its Monday) the points below belong to
   int weekPts = 0, at = 0; // at: when the save last changed, for joining it with the cloud copy
   static void Function()? onStore; // the cloud copy follows every change (cloud.dart)
@@ -80,6 +82,8 @@ class Save {
       _migrated = true;
     }
     ach = {for (final e in ((j['ach'] as Map?) ?? {}).entries) '${e.key}': '${e.value}'};
+    remind = j['remind'] as bool? ?? false;
+    remindAt = (j['remindAt'] as num?)?.toInt() ?? 19 * 60;
     week = j['week'] is String ? j['week'] as String : '';
     weekPts = (j['weekPts'] as num?)?.toInt() ?? 0;
     at = (j['at'] as num?)?.toInt() ?? 0;
@@ -122,6 +126,8 @@ class Save {
         'ach': ach,
         'tutorial': tutorial,
         'name': name,
+        'remind': remind,
+        'remindAt': remindAt,
         'week': week,
         'weekPts': weekPts,
         'at': at,
