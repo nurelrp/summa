@@ -11,12 +11,12 @@ final _posted = <String>{}; // results already sent this session: no double post
 String bishkekDay() => DateTime.now().toUtc().add(const Duration(hours: 6)).toIso8601String().substring(0, 10);
 
 String _lbTab(String m) => switch (m) {
-  'daily' => tr('Задача дня', 'Daily'),
-  'marathon' => tr('Марафон', 'Marathon'),
-  _ => tr('Бесконечная', 'Endless'),
+  'daily' => tr('Задача дня', 'Daily', 'Күндүн тапшырмасы'),
+  'marathon' => tr('Марафон', 'Marathon', 'Марафон'),
+  _ => tr('Бесконечная', 'Endless', 'Чексиз'),
 };
 
-String _offline() => tr('Нет связи с таблицей рекордов — попробуйте позже', 'Cannot reach the leaderboard — try again later');
+String _offline() => tr('Нет связи с таблицей рекордов — попробуйте позже', 'Cannot reach the leaderboard — try again later', 'Рекорддор таблицасы менен байланыш жок — кийинчерээк аракет кылыңыз');
 
 // the top 20, one line per name with its best result
 Future<List<(String, int)>> lbTop(String mode) async {
@@ -44,7 +44,7 @@ Future<void> postScore(BuildContext context, ChapterTheme th, String mode, int s
           .timeout(const Duration(seconds: 12));
       if (r.statusCode >= 300) throw Exception('leaderboard ${r.statusCode}');
       _posted.add(k);
-      toast(tr('🏅 Результат в таблице рекордов', '🏅 Your score is on the leaderboard'), important: true);
+      toast(tr('🏅 Результат в таблице рекордов', '🏅 Your score is on the leaderboard', '🏅 Натыйжа рекорддор таблицасында'), important: true);
     } catch (_) {
       toast(_offline(), important: true);
       return;
@@ -71,7 +71,7 @@ class _PostButtonState extends State<PostButton> {
     return Padding(
       padding: const EdgeInsets.only(top: 10),
       child: BigButton(
-        '🏅 ${tr('В рекорды', 'Submit score')}',
+        '🏅 ${tr('В рекорды', 'Submit score', 'Рекорддорго')}',
         () async {
           if (sending) return;
           setState(() => sending = true);
@@ -117,8 +117,8 @@ class _NameCardState extends State<NameCard> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _modeIcon('🏅', gold, const Color(0xFFD69E00), size: 30),
-        _h2(tr('Ваше имя', 'Your name'), th),
-        _p(tr('Под этим именем результат появится в таблице рекордов. Его увидят все.', 'Your score appears on the leaderboard under this name. Everyone can see it.'), th),
+        _h2(tr('Ваше имя', 'Your name', 'Атыңыз'), th),
+        _p(tr('Под этим именем результат появится в таблице рекордов. Его увидят все.', 'Your score appears on the leaderboard under this name. Everyone can see it.', 'Натыйжа рекорддор таблицасында ушул ат менен чыгат. Аны баары көрөт.'), th),
         TextField(
           controller: c,
           autofocus: true,
@@ -131,7 +131,7 @@ class _NameCardState extends State<NameCard> {
           cursorColor: acc,
           decoration: InputDecoration(
             counterText: '',
-            hintText: tr('Например, Нурэл', 'For example, Alex'),
+            hintText: tr('Например, Нурэл', 'For example, Alex', 'Мисалы, Нурэл'),
             hintStyle: nunito(18, weight: 700, color: th.muted),
             filled: true,
             fillColor: th.bg,
@@ -150,15 +150,15 @@ class _NameCardState extends State<NameCard> {
           Padding(
             padding: const EdgeInsets.only(top: 8),
             child: Text(
-              tr('Имя — от 2 до 16 символов', 'The name must be 2 to 16 characters'),
+              tr('Имя — от 2 до 16 символов', 'The name must be 2 to 16 characters', 'Ат — 2ден 16 белгиге чейин'),
               textAlign: TextAlign.center,
               style: nunito(14, weight: 700, color: acc),
             ),
           ),
         const SizedBox(height: 14),
-        BigButton(tr('Готово', 'Done'), _ok, th: th),
+        BigButton(tr('Готово', 'Done', 'Даяр'), _ok, th: th),
         const SizedBox(height: 10),
-        BigButton(tr('Отмена', 'Cancel'), () => Navigator.of(context).pop(), ghost: true, small: true, th: th),
+        BigButton(tr('Отмена', 'Cancel', 'Жокко чыгаруу'), () => Navigator.of(context).pop(), ghost: true, small: true, th: th),
       ],
     );
   }
@@ -270,16 +270,16 @@ class _LeaderboardCardState extends State<LeaderboardCard> {
     final body = failed
         ? _note(_offline(), th)
         : rows == null
-        ? _note(tr('Загружаю…', 'Loading…'), th)
+        ? _note(tr('Загружаю…', 'Loading…', 'Жүктөлүүдө…'), th)
         : rows!.isEmpty
-        ? _note(tr('Пока никого — будьте первым!', 'Nobody yet — be the first!'), th)
+        ? _note(tr('Пока никого — будьте первым!', 'Nobody yet — be the first!', 'Азырынча эч ким жок — биринчи болуңуз!'), th)
         : Column(children: [for (var i = 0; i < rows!.length; i++) row(i, rows![i].$1, rows![i].$2)]);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _modeIcon('🏅', gold, const Color(0xFFD69E00), size: 30),
-        _h2(tr('Рекорды', 'Leaderboard'), th),
+        _h2(tr('Рекорды', 'Leaderboard', 'Рекорддор'), th),
         Container(
           margin: const EdgeInsets.only(bottom: 12),
           padding: const EdgeInsets.all(2),
@@ -299,7 +299,7 @@ class _LeaderboardCardState extends State<LeaderboardCard> {
           alignment: WrapAlignment.center,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            if (save.name.isNotEmpty) Text('${tr('Вы', 'You')}: ', style: nunito(14, weight: 600, color: th.muted)),
+            if (save.name.isNotEmpty) Text('${tr('Вы', 'You', 'Сиз')}: ', style: nunito(14, weight: 600, color: th.muted)),
             if (save.name.isNotEmpty) Text('${save.name} · ', style: nunito(14, weight: 900, color: th.ink)),
             GestureDetector(
               onTap: () async {
@@ -307,13 +307,13 @@ class _LeaderboardCardState extends State<LeaderboardCard> {
                 if (mounted) setState(() {});
               },
               child: Text(
-                save.name.isNotEmpty ? tr('изменить имя', 'change name') : tr('Указать имя', 'Set your name'),
+                save.name.isNotEmpty ? tr('изменить имя', 'change name', 'атты өзгөртүү') : tr('Указать имя', 'Set your name', 'Атыңызды жазуу'),
                 style: nunito(14, weight: 800, color: accentInk(th)).copyWith(decoration: TextDecoration.underline, decorationColor: accentInk(th)),
               ),
             ),
           ],
         ),
-        _actions(context, [(tr('Готово', 'Done'), 'ok')], th),
+        _actions(context, [(tr('Готово', 'Done', 'Даяр'), 'ok')], th),
       ],
     );
   }
@@ -324,10 +324,10 @@ Widget endlessEnd(BuildContext context, ChapterTheme th, int score, int chains, 
   crossAxisAlignment: CrossAxisAlignment.stretch,
   children: [
     _modeIcon('🧘', const Color(0xFF14B8A6), const Color(0xFF0C8A7C), size: 30),
-    _kicker(tr('Бесконечная игра', 'Endless'), th),
-    _h2(tr('Игра окончена', 'Game over'), th),
-    _stats([(tr('Очки', 'Points'), '$score'), (tr('Цепочек', 'Chains'), '$chains'), (tr('Рекорд', 'Record'), '${save.endless}')], th),
+    _kicker(tr('Бесконечная игра', 'Endless', 'Чексиз оюн'), th),
+    _h2(tr('Игра окончена', 'Game over', 'Оюн бүттү'), th),
+    _stats([(tr('Очки', 'Points', 'Упай'), '$score'), (tr('Цепочек', 'Chains', 'Чынжырлар'), '$chains'), (tr('Рекорд', 'Record', 'Рекорд'), '${save.endless}')], th),
     if (coins > 0) coinsLine(coins, th),
-    _actions(context, [(tr('В меню', 'Menu'), 'menu'), (tr('Ещё раз', 'Again'), 'again')], th, share: score > 0 ? shareEndless(score) : null, post: ('endless', score)),
+    _actions(context, [(tr('В меню', 'Menu', 'Менюга'), 'menu'), (tr('Ещё раз', 'Again', 'Дагы бир жолу'), 'again')], th, share: score > 0 ? shareEndless(score) : null, post: ('endless', score)),
   ],
 );

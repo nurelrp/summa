@@ -1532,7 +1532,7 @@ function settingsCard() {
       <p class="set-label">${t('theme')}</p>
       ${seg('theme', [['auto', t('themeAuto')], ['light', t('themeLight')], ['dark', t('themeDark')]], save.theme)}
       <p class="set-label">${t('lang')}</p>
-      ${seg('lang', [['ru', 'Русский'], ['en', 'English']], getLang())}
+      ${seg('lang', [['ky', 'Кыргызча'], ['ru', 'Русский'], ['en', 'English']], getLang())}
     </div>
     <p class="links"><button class="link" data-how>${t('howToPlay')}</button> · <a class="link" href="privacy.html">${t('privacy')}</a></p>
     <div class="actions"><button class="btn" data-close data-go>${t('done')}</button></div>`, card => {

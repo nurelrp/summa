@@ -44,7 +44,7 @@ Future<void> planReminders() async {
     if (!save.remind) return;
     final now = tz.TZDateTime.now(tz.local);
     final details = NotificationDetails(
-        android: AndroidNotificationDetails('reminders', tr('Напоминания', 'Reminders'), channelDescription: tr('Вечернее напоминание сыграть', 'An evening reminder to play')));
+        android: AndroidNotificationDetails('reminders', tr('Напоминания', 'Reminders', 'Эскертүүлөр'), channelDescription: tr('Вечернее напоминание сыграть', 'An evening reminder to play', 'Оюн ойноо жөнүндө кечки эскертүү')));
     final played = save.streakLast == today(), streak = save.liveStreak;
     for (var i = 0; i < _ids.length; i++) {
       final d = now.add(Duration(days: i));
@@ -58,10 +58,10 @@ Future<void> planReminders() async {
         scheduledDate: at,
         notificationDetails: details,
         androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
-        title: tr('Numo: время для пары цепочек', 'Numo: time for a few chains'),
+        title: tr('Numo: время для пары цепочек', 'Numo: time for a few chains', 'Numo: бир нече чынжырга убакыт'),
         body: keep
-            ? tr('Серия $streak ${daysRu(streak)} — не прерывайте её. Хватит одного уровня или задачи дня.', 'A $streak-day streak — keep it going. One level or the daily puzzle is enough.')
-            : tr('Новая задача дня уже ждёт.', 'A new daily puzzle is waiting.'),
+            ? tr('Серия $streak ${daysRu(streak)} — не прерывайте её. Хватит одного уровня или задачи дня.', 'A $streak-day streak — keep it going. One level or the daily puzzle is enough.', '$streak күндүк катар — үзбөңүз. Бир деңгээл же күндүн тапшырмасы жетиштүү.')
+            : tr('Новая задача дня уже ждёт.', 'A new daily puzzle is waiting.', 'Күндүн жаңы тапшырмасы күтүп турат.'),
       );
     }
   } catch (_) {

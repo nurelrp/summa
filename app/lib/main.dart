@@ -117,7 +117,7 @@ class _MenuScreenState extends State<MenuScreen> with SingleTickerProviderStateM
     final th = baseTheme;
     final total = save.totalStars, daily = save.daily[today()], streak = save.liveStreak;
     final letters = [('N', const Color(0xFF1E9BE8), const Color(0xFF1577B5)), ('u', const Color(0xFF3DB33D), const Color(0xFF2A8A2A)), ('m', gold, goldD), ('o', acc, accD)];
-    final dailySub = daily != null ? tr('${'★' * daily} решена', '${'★' * daily} solved') : tr('уровень ${dailyLevel().n}', 'level ${dailyLevel().n}');
+    final dailySub = daily != null ? tr('${'★' * daily} решена', '${'★' * daily} solved', '${'★' * daily} чечилди') : tr('уровень ${dailyLevel().n}', 'level ${dailyLevel().n}', '${dailyLevel().n}-деңгээл');
     return withBackdrop(th, Scaffold(
       backgroundColor: th.mesh != null ? Colors.transparent : th.bg,
       body: SafeArea(
@@ -150,7 +150,7 @@ class _MenuScreenState extends State<MenuScreen> with SingleTickerProviderStateM
                     ]),
                   ),
                   const SizedBox(height: 18),
-                  Text(tr('Головоломка, где цифры\nскладываются в цепочки', 'A puzzle where digits\nadd up into chains'), textAlign: TextAlign.center, style: nunito(18, weight: 700, color: onBg(th, th.muted), height: 1.45)),
+                  Text(tr('Головоломка, где цифры\nскладываются в цепочки', 'A puzzle where digits\nadd up into chains', 'Цифралар чынжырга\nкошулган баш катырма'), textAlign: TextAlign.center, style: nunito(18, weight: 700, color: onBg(th, th.muted), height: 1.45)),
                   const SizedBox(height: 22),
                   Wrap(alignment: WrapAlignment.center, spacing: 9, runSpacing: 9, children: [for (var i = 0; i < chapters.length; i++) ChapterIcon(i, 40)]),
                   const SizedBox(height: 26),
@@ -162,59 +162,59 @@ class _MenuScreenState extends State<MenuScreen> with SingleTickerProviderStateM
                     depth: 6,
                     padding: const EdgeInsets.symmetric(horizontal: 60, vertical: 18),
                     child: isBright
-                        ? Text(total > 0 ? tr('Продолжить', 'Continue') : tr('Играть', 'Play'), style: nunito(21, weight: 800, color: isDark ? navy : Colors.white))
-                        : Text(total > 0 ? tr('ПРОДОЛЖИТЬ', 'CONTINUE') : tr('ИГРАТЬ', 'PLAY'), style: nunito(21, weight: 900, color: Colors.white, spacing: 1)),
+                        ? Text(total > 0 ? tr('Продолжить', 'Continue', 'Улантуу') : tr('Играть', 'Play', 'Ойноо'), style: nunito(21, weight: 800, color: isDark ? navy : Colors.white))
+                        : Text(total > 0 ? tr('ПРОДОЛЖИТЬ', 'CONTINUE', 'УЛАНТУУ') : tr('ИГРАТЬ', 'PLAY', 'ОЙНОО'), style: nunito(21, weight: 900, color: Colors.white, spacing: 1)),
                   ),
                   const SizedBox(height: 18),
                   IntrinsicHeight(
                     child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                       Expanded(
-                          child: _mode('📅', tr('Задача дня', 'Daily puzzle'), dailySub, daily != null, () => _open(const GameScreen(mode: Mode.daily)),
-                              extra: streak >= 2 ? tr('🔥 $streak дн. подряд', '🔥 $streak days in a row') : null)),
+                          child: _mode('📅', tr('Задача дня', 'Daily puzzle', 'Күндүн тапшырмасы'), dailySub, daily != null, () => _open(const GameScreen(mode: Mode.daily)),
+                              extra: streak >= 2 ? tr('🔥 $streak дн. подряд', '🔥 $streak days in a row', '🔥 $streak күн катары менен') : null)),
                       const SizedBox(width: 10),
-                      Expanded(child: _mode('∞', tr('Марафон', 'Marathon'), save.marathon > 0 ? tr('рекорд ${save.marathon}', 'record ${save.marathon}') : tr('30 ходов', '30 moves'), false, () => _open(const GameScreen(mode: Mode.marathon)))),
+                      Expanded(child: _mode('∞', tr('Марафон', 'Marathon', 'Марафон'), save.marathon > 0 ? tr('рекорд ${save.marathon}', 'record ${save.marathon}', 'рекорд ${save.marathon}') : tr('30 ходов', '30 moves', '30 жүрүш'), false, () => _open(const GameScreen(mode: Mode.marathon)))),
                       const SizedBox(width: 10),
-                      Expanded(child: _mode('🧘', tr('Бесконечная игра', 'Endless'), save.endless > 0 ? tr('рекорд ${save.endless}', 'record ${save.endless}') : tr('без лимита ходов', 'no move limit'), false, () => _open(const GameScreen(mode: Mode.endless)))),
+                      Expanded(child: _mode('🧘', tr('Бесконечная игра', 'Endless', 'Чексиз оюн'), save.endless > 0 ? tr('рекорд ${save.endless}', 'record ${save.endless}', 'рекорд ${save.endless}') : tr('без лимита ходов', 'no move limit', 'жүрүш чексиз'), false, () => _open(const GameScreen(mode: Mode.endless)))),
                     ]),
                   ),
                   const SizedBox(height: 12),
                   Row(children: [
-                    Expanded(child: _wide('✅', tr('Задания на сегодня', 'Today\'s tasks'), '$tasksDone/3', tasksDone == 3, () async {
+                    Expanded(child: _wide('✅', tr('Задания на сегодня', 'Today\'s tasks', 'Бүгүнкү тапшырмалар'), '$tasksDone/3', tasksDone == 3, () async {
                       await showCard(context, th, tasksCard(context, th));
                       if (mounted) setState(() {});
                     })),
                     const SizedBox(width: 10),
-                    Expanded(child: _wide('🏆', tr('Достижения', 'Achievements'), '${save.ach.length}/${achList.length}', false, () => showCard(context, th, achievementsCard(context, th)))),
+                    Expanded(child: _wide('🏆', tr('Достижения', 'Achievements', 'Жетишкендиктер'), '${save.ach.length}/${achList.length}', false, () => showCard(context, th, achievementsCard(context, th)))),
                   ]),
                   const SizedBox(height: 10),
                   Row(children: [
-                    Expanded(child: _wide('🪙', tr('Магазин', 'Shop'), grouped(save.coins), false, () async {
+                    Expanded(child: _wide('🪙', tr('Магазин', 'Shop', 'Дүкөн'), grouped(save.coins), false, () async {
                       await showCard(context, th, ShopCard(th));
                       if (mounted) setState(() {});
                     })),
                     const SizedBox(width: 10),
-                    Expanded(child: _wide('📊', tr('Статистика', 'Statistics'), tr('Ваши рекорды', 'Your records'), false, () => showCard(context, th, statsCard(context, th)))),
+                    Expanded(child: _wide('📊', tr('Статистика', 'Statistics', 'Статистика'), tr('Ваши рекорды', 'Your records', 'Сиздин рекорддор'), false, () => showCard(context, th, statsCard(context, th)))),
                   ]),
                   const SizedBox(height: 10),
                   Row(children: [
-                    Expanded(child: _wide('🛡️', tr('Лига недели', 'Weekly league'), save.week == weekStart() && save.weekPts > 0 ? tr('${grouped(save.weekPts)} очк. лиги', '${grouped(save.weekPts)} league pts') : tr('бронза, серебро, золото', 'bronze, silver, gold'), false, () async {
+                    Expanded(child: _wide('🛡️', tr('Лига недели', 'Weekly league', 'Жуманын лигасы'), save.week == weekStart() && save.weekPts > 0 ? tr('${grouped(save.weekPts)} очк. лиги', '${grouped(save.weekPts)} league pts', '${grouped(save.weekPts)} лига упайы') : tr('бронза, серебро, золото', 'bronze, silver, gold', 'коло, күмүш, алтын'), false, () async {
                       await showCard(context, th, LeagueCard(th));
                       if (mounted) setState(() {});
                     })),
                     const SizedBox(width: 10),
-                    Expanded(child: _wide('🏅', tr('Рекорды', 'Leaderboard'), tr('Марафон и другие', 'Marathon and more'), false, () => showCard(context, th, LeaderboardCard(th: th)))),
+                    Expanded(child: _wide('🏅', tr('Рекорды', 'Leaderboard', 'Рекорддор'), tr('Марафон и другие', 'Marathon and more', 'Марафон жана башкалар'), false, () => showCard(context, th, LeaderboardCard(th: th)))),
                   ]),
                   const SizedBox(height: 10),
-                  _wide('🛠️', tr('Конструктор уровней', 'Level constructor'), tr('Соберите уровень и отправьте код', 'Build a level, send its code'), false, () => _open(const ConstructorScreen())),
+                  _wide('🛠️', tr('Конструктор уровней', 'Level constructor', 'Деңгээл конструктору'), tr('Соберите уровень и отправьте код', 'Build a level, send its code', 'Деңгээл куруп, кодун жөнөтүңүз'), false, () => _open(const ConstructorScreen())),
                   const SizedBox(height: 18),
                   if (total > 0)
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
                       decoration: BoxDecoration(color: th.card, borderRadius: BorderRadius.circular(99), border: Border.all(color: th.line, width: 2)),
-                      child: Text(tr('★ $total из ${levels.length * 3}', '★ $total of ${levels.length * 3}'), style: nunito(16, weight: 900, color: starInk(th))),
+                      child: Text(tr('★ $total из ${levels.length * 3}', '★ $total of ${levels.length * 3}', '★ $total / ${levels.length * 3}'), style: nunito(16, weight: 900, color: starInk(th))),
                     ),
                   const SizedBox(height: 14),
-                  Text(tr('15 глав · 150 уровней · порталы, зеркала, часовые бомбы', '15 chapters · 150 levels · portals, mirrors, time bombs'), textAlign: TextAlign.center, style: nunito(14, weight: 600, color: onBg(th, th.muted))),
+                  Text(tr('15 глав · 150 уровней · порталы, зеркала, часовые бомбы', '15 chapters · 150 levels · portals, mirrors, time bombs', '15 бөлүм · 150 деңгээл · порталдар, күзгүлөр, сааттуу бомбалар'), textAlign: TextAlign.center, style: nunito(14, weight: 600, color: onBg(th, th.muted))),
                 ]),
               ),
             ),
@@ -333,7 +333,7 @@ class _MapScreenState extends State<MapScreen> {
                 child: Icon(Icons.arrow_back_rounded, color: th.ink, size: 22),
               ),
               const SizedBox(width: 12),
-              Expanded(child: Text(tr('Уровни', 'Levels'), style: nunito(24, weight: 900, color: onBg(th, th.ink)))),
+              Expanded(child: Text(tr('Уровни', 'Levels', 'Деңгээлдер'), style: nunito(24, weight: 900, color: onBg(th, th.ink)))),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
                 decoration: BoxDecoration(color: th.card, borderRadius: BorderRadius.circular(99), border: Border.all(color: th.line, width: 2)),
@@ -378,7 +378,7 @@ class _MapScreenState extends State<MapScreen> {
               const SizedBox(width: 12),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(tr('ГЛАВА ${ci + 1}', 'CHAPTER ${ci + 1}'), style: nunito(12, weight: 800, color: th.muted, spacing: 1.2)),
+                  Text(tr('ГЛАВА ${ci + 1}', 'CHAPTER ${ci + 1}', '${ci + 1}-БӨЛҮМ'), style: nunito(12, weight: 800, color: th.muted, spacing: 1.2)),
                   Text(chName(ci), style: nunito(21, weight: 900, color: th.ink)),
                 ]),
               ),
@@ -394,7 +394,7 @@ class _MapScreenState extends State<MapScreen> {
             const SizedBox(height: 8),
             GestureDetector(
               onTap: () => showCard(context, th, rulesCard(context, th, ci)),
-              child: Text(tr('Как играть в этой главе?', 'How to play this chapter?'), style: nunito(14.5, weight: 900, color: link).copyWith(decoration: TextDecoration.underline, decorationColor: link)),
+              child: Text(tr('Как играть в этой главе?', 'How to play this chapter?', 'Бул бөлүмдө кантип ойнойт?'), style: nunito(14.5, weight: 900, color: link).copyWith(decoration: TextDecoration.underline, decorationColor: link)),
             ),
             const SizedBox(height: 12),
             GridView.count(

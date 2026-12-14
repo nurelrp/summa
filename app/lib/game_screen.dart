@@ -288,7 +288,7 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
     if (t == null || t.t != Kind.num) return;
     if (t.lock) {
       if (!warnedLock) {
-        toast(tr('Плитка под замком — откройте её цепочкой рядом', 'This tile is locked — open it with a chain next to it'));
+        toast(tr('Плитка под замком — откройте её цепочкой рядом', 'This tile is locked — open it with a chain next to it', 'Плитка кулпуда — жанынан чынжыр өткөрүп ачыңыз'));
         warnedLock = true;
       }
       return;
@@ -316,21 +316,21 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
       shake.forward(from: 0);
       final min = minLen(level);
       if (path.length < min) {
-        toast(tr('Нужно минимум $min плитки', 'At least $min tiles needed'));
+        toast(tr('Нужно минимум $min плитки', 'At least $min tiles needed', 'Жок дегенде $min плитка керек'));
       } else {
         final v = game.running(path), t = level.target;
         toast(switch (level.rule) {
-          Rule.ladder => tr('Цифры должны идти подряд: 3-4-5 или 7-6-5', 'Digits must go in a row: 3-4-5 or 7-6-5'),
-          Rule.sum => tr('Сумма $v, а нужно $t', 'The sum is $v, the target is $t'),
-          Rule.prod => tr('Произведение $v, а нужно $t', 'The product is $v, the target is $t'),
-          Rule.mult => tr('$v не делится на $t', '$v does not divide by $t'),
-          Rule.alt => tr('Плюс-минус: получилось $v, а нужно $t', 'Plus-minus: got $v, need $t'),
+          Rule.ladder => tr('Цифры должны идти подряд: 3-4-5 или 7-6-5', 'Digits must go in a row: 3-4-5 or 7-6-5', 'Цифралар катары менен болушу керек: 3-4-5 же 7-6-5'),
+          Rule.sum => tr('Сумма $v, а нужно $t', 'The sum is $v, the target is $t', 'Сумма $v, ал эми $t керек'),
+          Rule.prod => tr('Произведение $v, а нужно $t', 'The product is $v, the target is $t', 'Көбөйтүндү $v, ал эми $t керек'),
+          Rule.mult => tr('$v не делится на $t', '$v does not divide by $t', '$v саны $t санына бөлүнбөйт'),
+          Rule.alt => tr('Плюс-минус: получилось $v, а нужно $t', 'Plus-minus: got $v, need $t', 'Плюс-минус: $v чыкты, ал эми $t керек'),
           Rule.div => v < 0
-              ? tr('Делится с остатком — начните с большой цифры', 'There is a remainder — start from a big digit')
-              : tr('Получилось $v, а нужно $t', 'Got $v, need $t'),
+              ? tr('Делится с остатком — начните с большой цифры', 'There is a remainder — start from a big digit', 'Калдык менен бөлүнөт — чоң цифрадан баштаңыз')
+              : tr('Получилось $v, а нужно $t', 'Got $v, need $t', '$v чыкты, ал эми $t керек'),
           Rule.mirror => isMirror([for (final p in path) game.board[p.r][p.c]!.v])
-              ? tr('Сумма $v, а нужно $t', 'The sum is $v, the target is $t')
-              : tr('Цепочка должна читаться одинаково с обеих сторон: 3-5-3', 'The chain must read the same from both ends: 3-5-3'),
+              ? tr('Сумма $v, а нужно $t', 'The sum is $v, the target is $t', 'Сумма $v, ал эми $t керек')
+              : tr('Цепочка должна читаться одинаково с обеих сторон: 3-5-3', 'The chain must read the same from both ends: 3-5-3', 'Чынжыр эки жагынан бирдей окулушу керек: 3-5-3'),
         });
       }
       setState(() => sel = []);
@@ -371,24 +371,24 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
     } else {
       Sfx.buzz(1);
     }
-    final words = [tr('Хорошо!', 'Good!'), tr('Отлично!', 'Great!'), tr('Супер!', 'Super!'), tr('Невероятно!', 'Amazing!')];
+    final words = [tr('Хорошо!', 'Good!', 'Жакшы!'), tr('Отлично!', 'Great!', 'Эң сонун!'), tr('Супер!', 'Super!', 'Супер!'), tr('Невероятно!', 'Amazing!', 'Укмуш!')];
     if (ev.n >= 4 || ev.blasts.isNotEmpty) {
       _combo(
         ev.blasts.length > 1
-            ? tr('Цепная реакция!', 'Chain reaction!')
+            ? tr('Цепная реакция!', 'Chain reaction!', 'Чынжырлуу реакция!')
             : ev.blasts.isNotEmpty
-            ? tr('Бабах!', 'Boom!')
+            ? tr('Бабах!', 'Boom!', 'Бум!')
             : words[math.min(ev.n, 7) - 4],
       );
     }
     _afterMove(before);
     if (game.gems > gemsBefore) {
       sfx.gem();
-      toast(game.gems - gemsBefore > 1 ? tr('Кристаллы на дне!', 'Gems at the bottom!') : tr('Кристалл на дне!', 'A gem reached the bottom!'));
+      toast(game.gems - gemsBefore > 1 ? tr('Кристаллы на дне!', 'Gems at the bottom!', 'Кристаллдар түбүндө!') : tr('Кристалл на дне!', 'A gem reached the bottom!', 'Кристалл түбүндө!'));
     } else if (ev.bomb != null) {
-      toast(tr('Бомба готова!', 'Bomb ready!'));
+      toast(tr('Бомба готова!', 'Bomb ready!', 'Бомба даяр!'));
     } else if (ev.shuffled) {
-      toast(tr('Ходов не было — перемешали', 'No moves left — reshuffled'));
+      toast(tr('Ходов не было — перемешали', 'No moves left — reshuffled', 'Жүрүш жок болчу — аралаштырдык'));
     }
     for (final p in ev.rescued) {
       final t = game.board[p.r][p.c];
@@ -399,9 +399,9 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
       for (final p in ev.unlocked) {
         _shards(p, const Color(0xFF5B6478), 4);
       }
-      if (!game.won()) toast(ev.unlocked.length > 1 ? tr('Открыто замков: ${ev.unlocked.length}', 'Locks opened: ${ev.unlocked.length}') : tr('Замок открыт!', 'Lock opened!'));
+      if (!game.won()) toast(ev.unlocked.length > 1 ? tr('Открыто замков: ${ev.unlocked.length}', 'Locks opened: ${ev.unlocked.length}', 'Ачылган кулпулар: ${ev.unlocked.length}') : tr('Замок открыт!', 'Lock opened!', 'Кулпу ачылды!'));
     }
-    if (ev.defused > 0 && !game.won()) toast(ev.defused > 1 ? tr('Бомбы обезврежены!', 'Bombs defused!') : tr('Бомба обезврежена!', 'Bomb defused!'));
+    if (ev.defused > 0 && !game.won()) toast(ev.defused > 1 ? tr('Бомбы обезврежены!', 'Bombs defused!', 'Бомбалар зыянсыздандырылды!') : tr('Бомба обезврежена!', 'Bomb defused!', 'Бомба зыянсыздандырылды!'));
     if (game.tiles.any((t) => t.timer > 0 && t.timer <= 2) && !ev.boom) sfx.tick();
     if (ev.boom) {
       Future.delayed(const Duration(milliseconds: 250), () {
@@ -430,7 +430,7 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
       if (game.score > save.endless) {
         if (endlessStart > 0 && !recordShown) {
           recordShown = true;
-          toast(tr('Новый рекорд!', 'New record!'), important: true);
+          toast(tr('Новый рекорд!', 'New record!', 'Жаңы рекорд!'), important: true);
         }
         save.endless = game.score;
       }
@@ -527,7 +527,7 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
     if (p == null) return;
     final t = game.board[p.r][p.c];
     if (t == null || t.t == Kind.gem) {
-      toast(tr('Молотком можно разбить плитку или камень', 'The hammer breaks a tile or a stone'));
+      toast(tr('Молотком можно разбить плитку или камень', 'The hammer breaks a tile or a stone', 'Балка менен плитканы же ташты талкалоого болот'));
       return;
     }
     final color = t.t == Kind.stone ? const Color(0xFFA7AFBA) : digitColors[t.v]!.$1;
@@ -571,7 +571,7 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
       sel = [];
       hammerMode = true;
     });
-    toast(tr('Нажмите на плитку или камень', 'Tap a tile or a stone'));
+    toast(tr('Нажмите на плитку или камень', 'Tap a tile or a stone', 'Плитканы же ташты басыңыз'));
   }
 
   void _shuffle() {
@@ -681,10 +681,10 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
                         if (freePlay)
                           _chip(
                             goalIcon(const GoalState(GoalKind.score, done: false), 26),
-                            tr('рекорд ${endless ? endlessStart : save.marathon}', 'record ${endless ? endlessStart : save.marathon}'),
+                            tr('рекорд ${endless ? endlessStart : save.marathon}', 'record ${endless ? endlessStart : save.marathon}', 'рекорд ${endless ? endlessStart : save.marathon}'),
                             false,
                           ),
-                        if (endless) _chip(Icon(Icons.link_rounded, size: 24, color: th.muted), count(game.chains, 'цепочка', 'цепочки', 'цепочек', 'chain', 'chains'), false),
+                        if (endless) _chip(Icon(Icons.link_rounded, size: 24, color: th.muted), count(game.chains, 'цепочка', 'цепочки', 'цепочек', 'chain', 'chains', 'чынжыр'), false),
                       ],
                     ),
                     const SizedBox(height: 10),
@@ -731,17 +731,17 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
 
   Widget _header() {
     final title = switch (mode) {
-      Mode.marathon => tr('Марафон', 'Marathon'),
-      Mode.endless => tr('Бесконечная игра', 'Endless'),
-      Mode.daily => '${tr('Задача дня', 'Daily puzzle')} · ${level.n}',
-      Mode.level => tr('Уровень ${level.n}', 'Level ${level.n}'),
-      Mode.custom => tr('Свой уровень', 'Custom level'),
+      Mode.marathon => tr('Марафон', 'Marathon', 'Марафон'),
+      Mode.endless => tr('Бесконечная игра', 'Endless', 'Чексиз оюн'),
+      Mode.daily => '${tr('Задача дня', 'Daily puzzle', 'Күндүн тапшырмасы')} · ${level.n}',
+      Mode.level => tr('Уровень ${level.n}', 'Level ${level.n}', '${level.n}-деңгээл'),
+      Mode.custom => tr('Свой уровень', 'Custom level', 'Өз деңгээлиңиз'),
     };
     final sub = switch (mode) {
-      Mode.marathon => tr('Рекорд: ${save.marathon}', 'Record: ${save.marathon}'),
-      Mode.endless => tr('Рекорд: ${save.endless}', 'Record: ${save.endless}'),
-      Mode.custom => tr('Уровень из конструктора', 'Constructor level'),
-      _ => tr('Глава ${level.chapter + 1} · ${chName(level.chapter)}', 'Chapter ${level.chapter + 1} · ${chName(level.chapter)}'),
+      Mode.marathon => tr('Рекорд: ${save.marathon}', 'Record: ${save.marathon}', 'Рекорд: ${save.marathon}'),
+      Mode.endless => tr('Рекорд: ${save.endless}', 'Record: ${save.endless}', 'Рекорд: ${save.endless}'),
+      Mode.custom => tr('Уровень из конструктора', 'Constructor level', 'Конструктордогу деңгээл'),
+      _ => tr('Глава ${level.chapter + 1} · ${chName(level.chapter)}', 'Chapter ${level.chapter + 1} · ${chName(level.chapter)}', '${level.chapter + 1}-бөлүм · ${chName(level.chapter)}'),
     };
     return Row(
       children: [
@@ -783,7 +783,7 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
             decoration: chunky(th.card, th.line, radius: 14, depth: 3, border: Border.all(color: th.line, width: 2)),
             child: Column(
               children: [
-                Text(tr('ОЧКИ', 'POINTS'), style: nunito(10.5, weight: 800, color: th.muted, spacing: .8)),
+                Text(tr('ОЧКИ', 'POINTS', 'УПАЙ'), style: nunito(10.5, weight: 800, color: th.muted, spacing: .8)),
                 TweenAnimationBuilder<double>(
                   key: ValueKey(game.score),
                   tween: Tween(begin: 1.25, end: 1),
@@ -814,7 +814,7 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text('∞', style: nunito(22, weight: 900, color: th.ink, height: 1)),
-                Text(tr('этап ${game.stage()}', 'stage ${game.stage()}'), style: nunito(9.5, weight: 800, color: th.muted, height: 1.1)),
+                Text(tr('этап ${game.stage()}', 'stage ${game.stage()}', '${game.stage()}-баскыч'), style: nunito(9.5, weight: 800, color: th.muted, height: 1.1)),
               ],
             ),
           ),
@@ -832,7 +832,7 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
             mainAxisSize: MainAxisSize.min,
             children: [
               Text('${game.moves}', style: nunito(22, weight: 900, color: low ? acc : th.ink, height: 1)),
-              Text(isEn ? (game.moves == 1 ? 'move' : 'moves') : ruPlural(game.moves, 'ход', 'хода', 'ходов'), style: nunito(9.5, weight: 800, color: th.muted, height: 1.1)),
+              Text(isEn ? (game.moves == 1 ? 'move' : 'moves') : isKy ? 'жүрүш' : ruPlural(game.moves, 'ход', 'хода', 'ходов'), style: nunito(9.5, weight: 800, color: th.muted, height: 1.1)),
             ],
           ),
         ),
@@ -849,8 +849,8 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
     if (sel.isNotEmpty) {
       final v = game.running(sel), t = level.target;
       run = v < 0 && level.rule == Rule.div ? '—' : '$v';
-      if (level.rule == Rule.mult) small = v % t != 0 ? tr('ост. ${v % t}', 'rem. ${v % t}') : tr('делится', 'divides');
-      if (level.rule == Rule.ladder) small = tr('из $t+', 'of $t+');
+      if (level.rule == Rule.mult) small = v % t != 0 ? tr('ост. ${v % t}', 'rem. ${v % t}', 'калд. ${v % t}') : tr('делится', 'divides', 'бөлүнөт');
+      if (level.rule == Rule.ladder) small = tr('из $t+', 'of $t+', '$t+ ичинен');
       over = switch (level.rule) {
         Rule.sum || Rule.mirror => v > t,
         Rule.prod => v > t || t % v != 0,
@@ -1229,7 +1229,7 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
                         borderRadius: BorderRadius.circular(99),
                         border: Border.all(color: th.card, width: 2),
                       ),
-                      child: Text(tr('Проведите пальцем по этим плиткам', 'Slide your finger over these tiles'), style: nunito(13, weight: 900, color: Colors.white)),
+                      child: Text(tr('Проведите пальцем по этим плиткам', 'Slide your finger over these tiles', 'Манжаңызды ушул плиткалардын үстүнөн жүргүзүңүз'), style: nunito(13, weight: 900, color: Colors.white)),
                     ),
                   ),
                 ),

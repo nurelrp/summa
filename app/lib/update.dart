@@ -41,13 +41,13 @@ Future<void> checkForUpdate(BuildContext context) async {
 
 Widget updateCard(BuildContext context, ChapterTheme th, String v) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       _modeIcon('🎁', ok, const Color(0xFF2A8A2A), size: 30),
-      _h2(tr('Вышла версия $v', 'Version $v is out'), th),
+      _h2(tr('Вышла версия $v', 'Version $v is out', '$v версиясы чыкты'), th),
       _p(tr('Нажмите «Обновить»: файл скачается, потом откройте его и нажмите «Установить». Прогресс сохранится.',
-          'Tap «Update»: the file downloads, then open it and tap «Install». Your progress stays.'), th),
-      BigButton(tr('Обновить', 'Update'), () {
+          'Tap «Update»: the file downloads, then open it and tap «Install». Your progress stays.', '«Жаңыртуу» баскычын басыңыз: файл жүктөлөт, анан аны ачып, «Орнотуу» баскычын басыңыз. Прогресс сакталат.'), th),
+      BigButton(tr('Обновить', 'Update', 'Жаңыртуу'), () {
         Navigator.of(context).pop();
         launchUrl(Uri.parse(apkUrl), mode: LaunchMode.externalApplication);
       }, th: th),
       const SizedBox(height: 10),
-      BigButton(tr('Позже', 'Later'), () => Navigator.of(context).pop(), ghost: true, small: true, th: th),
+      BigButton(tr('Позже', 'Later', 'Кийинчерээк'), () => Navigator.of(context).pop(), ghost: true, small: true, th: th),
     ]);

@@ -56,7 +56,7 @@ class Save {
     vibrate = j['vibrate'] as bool? ?? true;
     theme = const ['auto', 'light', 'dark'].contains(j['theme']) ? j['theme'] as String : 'auto';
     look = j['look'] == 'bright' ? 'bright' : 'classic';
-    lang = const ['ru', 'en'].contains(j['lang']) ? j['lang'] as String : null;
+    lang = const ['ru', 'en', 'ky'].contains(j['lang']) ? j['lang'] as String : null;
     endless = (j['endless'] as num?)?.toInt() ?? 0;
     endlessChains = (j['endlessChains'] as num?)?.toInt() ?? 0;
     bonusHints = (j['bonusHints'] as num?)?.toInt() ?? 0;

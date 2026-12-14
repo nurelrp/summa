@@ -89,7 +89,7 @@ class Draft {
   }
 }
 
-String _ctorShare(String code) => tr('Пройдёшь мой уровень в Numo? $siteUrl/#lvl=$code', 'Can you beat my Numo level? $siteUrl/#lvl=$code');
+String _ctorShare(String code) => tr('Пройдёшь мой уровень в Numo? $siteUrl/#lvl=$code', 'Can you beat my Numo level? $siteUrl/#lvl=$code', 'Numo оюнундагы менин деңгээлимди өтө аласыңбы? $siteUrl/#lvl=$code');
 
 class ConstructorScreen extends StatefulWidget {
   const ConstructorScreen({super.key});
@@ -137,7 +137,7 @@ class _ConstructorScreenState extends State<ConstructorScreen> {
 
   String? _ready() {
     final c = d.code();
-    if (c == null) setState(() => err = tr('Добавьте задачу: лёд, камни, замки, очки, цифру, кристаллы или бомбы', 'Add a goal: ice, stones, locks, points, a digit, gems or bombs'));
+    if (c == null) setState(() => err = tr('Добавьте задачу: лёд, камни, замки, очки, цифру, кристаллы или бомбы', 'Add a goal: ice, stones, locks, points, a digit, gems or bombs', 'Тапшырма кошуңуз: муз, таштар, кулпулар, упай, цифра, кристаллдар же бомбалар'));
     return c;
   }
 
@@ -158,7 +158,7 @@ class _ConstructorScreenState extends State<ConstructorScreen> {
           portalFrom = -1;
         });
       } else if (d.portals.length >= 3) {
-        toast(tr('Не больше 3 порталов', 'No more than 3 portals'));
+        toast(tr('Не больше 3 порталов', 'No more than 3 portals', '3 порталдан ашпайт'));
       } else {
         setState(() => portalFrom = i);
       }
@@ -202,15 +202,15 @@ class _ConstructorScreenState extends State<ConstructorScreen> {
           SizedBox(width: 64, child: Text(shown ?? '$value', textAlign: TextAlign.center, style: nunito(16, weight: 900, color: th.ink))),
           pm('+', value < max ? () => _change(() => set((value + by).clamp(min, max))) : null),
         ]));
-    final off = tr('нет', 'off');
+    final off = tr('нет', 'off', 'жок');
     final brushes = [
-      (tr('❄ Лёд', '❄ Ice'), 1),
-      (tr('❄ Толстый', '❄ Thick'), 2),
-      (tr('🪨 Камень', '🪨 Stone'), 6),
-      (tr('🪨 Крепкий', '🪨 Hard'), 7),
-      (tr('🔒 Замок', '🔒 Lock'), 3),
-      (tr('🌀 Портал', '🌀 Portal'), -1),
-      (tr('✕ Стереть', '✕ Erase'), 0),
+      (tr('❄ Лёд', '❄ Ice', '❄ Муз'), 1),
+      (tr('❄ Толстый', '❄ Thick', '❄ Калың'), 2),
+      (tr('🪨 Камень', '🪨 Stone', '🪨 Таш'), 6),
+      (tr('🪨 Крепкий', '🪨 Hard', '🪨 Бекем'), 7),
+      (tr('🔒 Замок', '🔒 Lock', '🔒 Кулпу'), 3),
+      (tr('🌀 Портал', '🌀 Portal', '🌀 Портал'), -1),
+      (tr('✕ Стереть', '✕ Erase', '✕ Өчүрүү'), 0),
     ];
     Widget cell(int i) {
       final v = d.cells[i], k = d.portals.indexWhere((p) => p.contains(i));
@@ -256,12 +256,12 @@ class _ConstructorScreenState extends State<ConstructorScreen> {
                     child: Icon(Icons.arrow_back_rounded, color: th.ink, size: 22),
                   ),
                   const SizedBox(width: 12),
-                  Expanded(child: Text(tr('Конструктор', 'Constructor'), style: nunito(24, weight: 900, color: th.ink))),
+                  Expanded(child: Text(tr('Конструктор', 'Constructor', 'Конструктор'), style: nunito(24, weight: 900, color: th.ink))),
                 ]),
                 const SizedBox(height: 6),
-                Text(tr('Соберите уровень и отправьте другу код — он откроется и в приложении, и на сайте.', 'Build a level and send a friend its code — it opens in the app and on the website.'),
+                Text(tr('Соберите уровень и отправьте другу код — он откроется и в приложении, и на сайте.', 'Build a level and send a friend its code — it opens in the app and on the website.', 'Деңгээл куруп, досуңузга кодун жөнөтүңүз — ал тиркемеде да, сайтта да ачылат.'),
                     style: nunito(14, weight: 600, color: bodyInk(th), height: 1.4)),
-                label(tr('Правило', 'Rule')),
+                label(tr('Правило', 'Rule', 'Эреже')),
                 Container(
                   padding: const EdgeInsets.all(4),
                   decoration: BoxDecoration(color: th.card, borderRadius: BorderRadius.circular(14), border: Border.all(color: th.line, width: 2)),
@@ -289,18 +289,18 @@ class _ConstructorScreenState extends State<ConstructorScreen> {
                   padding: const EdgeInsets.fromLTRB(4, 8, 4, 6),
                   child: Text('${ruleName(d.rule)}: ${ruleText(d.rule, d.target)}', style: nunito(13.5, weight: 700, color: th.muted, height: 1.35)),
                 ),
-                step(tr('Число', 'Number'), d.target, lo, hi, 1, (v) => d.target = v),
-                step(tr('Ходов', 'Moves'), d.moves, 5, 60, 1, (v) => d.moves = v),
-                label(tr('Задачи', 'Goals')),
-                step(tr('Набрать очков', 'Score points'), d.score, 0, 25000, 500, (v) => d.score = v, shown: d.score > 0 ? grouped(d.score) : off),
-                step(tr('Собрать цифру', 'Collect a digit'), d.dv, 0, 9, 1, (v) => d.dv = v, shown: d.dv > 0 ? '${d.dv}' : off),
-                if (d.dv > 0) step(tr('Сколько раз', 'How many'), d.dc, 1, 40, 1, (v) => d.dc = v),
-                step(tr('Кристаллы', 'Gems'), d.gems, 0, 5, 1, (v) => d.gems = v, shown: d.gems > 0 ? '${d.gems}' : off),
-                step(tr('Часовые бомбы', 'Time bombs'), d.bombs, 0, 3, 1, (v) => d.bombs = v, shown: d.bombs > 0 ? '${d.bombs}' : off),
-                label(tr('Поле', 'Board')),
+                step(tr('Число', 'Number', 'Сан'), d.target, lo, hi, 1, (v) => d.target = v),
+                step(tr('Ходов', 'Moves', 'Жүрүш'), d.moves, 5, 60, 1, (v) => d.moves = v),
+                label(tr('Задачи', 'Goals', 'Тапшырмалар')),
+                step(tr('Набрать очков', 'Score points', 'Упай топтоо'), d.score, 0, 25000, 500, (v) => d.score = v, shown: d.score > 0 ? grouped(d.score) : off),
+                step(tr('Собрать цифру', 'Collect a digit', 'Цифра чогултуу'), d.dv, 0, 9, 1, (v) => d.dv = v, shown: d.dv > 0 ? '${d.dv}' : off),
+                if (d.dv > 0) step(tr('Сколько раз', 'How many', 'Канча жолу'), d.dc, 1, 40, 1, (v) => d.dc = v),
+                step(tr('Кристаллы', 'Gems', 'Кристаллдар'), d.gems, 0, 5, 1, (v) => d.gems = v, shown: d.gems > 0 ? '${d.gems}' : off),
+                step(tr('Часовые бомбы', 'Time bombs', 'Сааттуу бомбалар'), d.bombs, 0, 3, 1, (v) => d.bombs = v, shown: d.bombs > 0 ? '${d.bombs}' : off),
+                label(tr('Поле', 'Board', 'Талаа')),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
-                  child: Text(tr('Выберите кисть и нажимайте на клетки. Лёд, камни и замки сами становятся задачами.', 'Pick a brush and tap the cells. Ice, stones and locks become goals by themselves.'),
+                  child: Text(tr('Выберите кисть и нажимайте на клетки. Лёд, камни и замки сами становятся задачами.', 'Pick a brush and tap the cells. Ice, stones and locks become goals by themselves.', 'Щётканы тандап, уячаларды басыңыз. Муз, таштар жана кулпулар өзүнөн-өзү тапшырма болуп калат.'),
                       style: nunito(13.5, weight: 700, color: th.muted, height: 1.35)),
                 ),
                 Wrap(spacing: 6, runSpacing: 6, alignment: WrapAlignment.center, children: [
@@ -333,7 +333,7 @@ class _ConstructorScreenState extends State<ConstructorScreen> {
                 ),
                 if (err.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 10), child: Text(err, textAlign: TextAlign.center, style: nunito(14, weight: 800, color: acc))),
                 const SizedBox(height: 14),
-                BigButton(tr('Играть', 'Play'), () {
+                BigButton(tr('Играть', 'Play', 'Ойноо'), () {
                   final c = _ready();
                   if (c != null) _play(c);
                 }, th: th),
@@ -342,14 +342,14 @@ class _ConstructorScreenState extends State<ConstructorScreen> {
                     padding: const EdgeInsets.only(top: 10),
                     child: Row(children: [
                       Expanded(
-                        child: BigButton(tr('Поделиться', 'Share'), () {
+                        child: BigButton(tr('Поделиться', 'Share', 'Бөлүшүү'), () {
                           final c = _ready();
                           if (c != null) shareResult(bctx, _ctorShare(c));
                         }, ghost: true, small: true, th: th),
                       ),
                       const SizedBox(width: 10),
                       Expanded(
-                        child: BigButton(tr('Ввести код', 'Enter a code'), () async {
+                        child: BigButton(tr('Ввести код', 'Enter a code', 'Код киргизүү'), () async {
                           final r = await showCard(context, th, const CodeCard());
                           if (r == null || !mounted) return;
                           if (r.startsWith('edit:')) {
@@ -364,7 +364,7 @@ class _ConstructorScreenState extends State<ConstructorScreen> {
                   ),
                 ),
                 const SizedBox(height: 10),
-                BigButton(tr('Очистить', 'Clear'), () => _change(() {
+                BigButton(tr('Очистить', 'Clear', 'Тазалоо'), () => _change(() {
                       d = Draft();
                       portalFrom = -1;
                     }), ghost: true, small: true, th: th),
@@ -408,10 +408,10 @@ class _CodeCardState extends State<CodeCard> {
     final th = baseTheme;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       const Center(child: Text('🔑', style: TextStyle(fontSize: 44))),
-      Padding(padding: const EdgeInsets.fromLTRB(0, 6, 0, 8), child: Text(tr('Ввести код', 'Enter a code'), textAlign: TextAlign.center, style: nunito(27, weight: 900, color: th.ink))),
+      Padding(padding: const EdgeInsets.fromLTRB(0, 6, 0, 8), child: Text(tr('Ввести код', 'Enter a code', 'Код киргизүү'), textAlign: TextAlign.center, style: nunito(27, weight: 900, color: th.ink))),
       Padding(
         padding: const EdgeInsets.only(bottom: 10),
-        child: Text(tr('Вставьте код уровня или ссылку на него.', 'Paste a level code or a link to it.'), textAlign: TextAlign.center, style: nunito(15, weight: 600, color: bodyInk(th))),
+        child: Text(tr('Вставьте код уровня или ссылку на него.', 'Paste a level code or a link to it.', 'Деңгээлдин кодун же ага шилтемени коюңуз.'), textAlign: TextAlign.center, style: nunito(15, weight: 600, color: bodyInk(th))),
       ),
       TextField(
         controller: c,
@@ -420,12 +420,12 @@ class _CodeCardState extends State<CodeCard> {
         style: nunito(15, weight: 800, color: th.ink),
         cursorColor: acc,
         decoration: InputDecoration(
-          hintText: tr('Код или ссылка', 'Code or link'),
+          hintText: tr('Код или ссылка', 'Code or link', 'Код же шилтеме'),
           hintStyle: nunito(15, weight: 700, color: th.muted),
           filled: true,
           fillColor: th.bg,
           suffixIcon: IconButton(
-            tooltip: tr('Вставить', 'Paste'),
+            tooltip: tr('Вставить', 'Paste', 'Коюу'),
             icon: Icon(Icons.content_paste_rounded, color: th.muted),
             onPressed: () async {
               final t = (await Clipboard.getData(Clipboard.kTextPlain))?.text;
@@ -439,24 +439,24 @@ class _CodeCardState extends State<CodeCard> {
       if (bad)
         Padding(
           padding: const EdgeInsets.only(top: 8),
-          child: Text(tr('Код не подходит — проверьте, что он скопирован целиком', 'This code does not work — check it was copied in full'),
+          child: Text(tr('Код не подходит — проверьте, что он скопирован целиком', 'This code does not work — check it was copied in full', 'Код туура келбейт — толук көчүрүлгөнүн текшериңиз'),
               textAlign: TextAlign.center, style: nunito(14, weight: 700, color: acc)),
         ),
       const SizedBox(height: 14),
-      BigButton(tr('Играть', 'Play'), () {
+      BigButton(tr('Играть', 'Play', 'Ойноо'), () {
         final code = _code();
         if (code != null) Navigator.of(context).pop(code);
       }, th: th),
       const SizedBox(height: 10),
       Row(children: [
         Expanded(
-          child: BigButton(tr('Изменить', 'Edit'), () {
+          child: BigButton(tr('Изменить', 'Edit', 'Өзгөртүү'), () {
             final code = _code();
             if (code != null) Navigator.of(context).pop('edit:$code');
           }, ghost: true, small: true, th: th),
         ),
         const SizedBox(width: 10),
-        Expanded(child: BigButton(tr('Отмена', 'Cancel'), () => Navigator.of(context).pop(), ghost: true, small: true, th: th)),
+        Expanded(child: BigButton(tr('Отмена', 'Cancel', 'Жокко чыгаруу'), () => Navigator.of(context).pop(), ghost: true, small: true, th: th)),
       ]),
     ]);
   }

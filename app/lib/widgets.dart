@@ -303,19 +303,19 @@ String goalText(GoalState g, {bool long = false}) {
   final have = math.min(g.have, g.need);
   switch (g.kind) {
     case GoalKind.score:
-      return long ? tr('Набрать ${g.need} очков', 'Score ${g.need} points') : '$have/${g.need}';
+      return long ? tr('Набрать ${g.need} очков', 'Score ${g.need} points', '${g.need} упай топтоо') : '$have/${g.need}';
     case GoalKind.digit:
-      return long ? tr('Убрать ${g.need} плиток с цифрой ${g.v}', 'Clear ${g.need} tiles with the digit ${g.v}') : '$have/${g.need}';
+      return long ? tr('Убрать ${g.need} плиток с цифрой ${g.v}', 'Clear ${g.need} tiles with the digit ${g.v}', '${g.v} цифрасы бар ${g.need} плитканы алуу') : '$have/${g.need}';
     case GoalKind.ice:
-      return long ? tr('Разбить весь лёд (${g.left})', 'Crack all the ice (${g.left})') : '${g.left}';
+      return long ? tr('Разбить весь лёд (${g.left})', 'Crack all the ice (${g.left})', 'Бардык музду талкалоо (${g.left})') : '${g.left}';
     case GoalKind.stones:
-      return long ? tr('Разбить все камни (${g.left})', 'Break all the stones (${g.left})') : '${g.left}';
+      return long ? tr('Разбить все камни (${g.left})', 'Break all the stones (${g.left})', 'Бардык таштарды талкалоо (${g.left})') : '${g.left}';
     case GoalKind.gems:
-      return long ? tr('Опустить на дно ${g.need} кристалл${g.need < 5 ? 'а' : 'ов'}', 'Bring ${g.need} gems to the bottom') : '${g.have}/${g.need}';
+      return long ? tr('Опустить на дно ${g.need} кристалл${g.need < 5 ? 'а' : 'ов'}', 'Bring ${g.need} gems to the bottom', '${g.need} кристаллды түбүнө түшүрүү') : '${g.have}/${g.need}';
     case GoalKind.locks:
-      return long ? tr('Открыть все замки (${g.left})', 'Open all the locks (${g.left})') : '${g.left}';
+      return long ? tr('Открыть все замки (${g.left})', 'Open all the locks (${g.left})', 'Бардык кулпуларды ачуу (${g.left})') : '${g.left}';
     case GoalKind.timers:
-      return long ? tr('Обезвредить часовые бомбы: ${g.need}', 'Defuse time bombs: ${g.need}') : '$have/${g.need}';
+      return long ? tr('Обезвредить часовые бомбы: ${g.need}', 'Defuse time bombs: ${g.need}', 'Сааттуу бомбаларды зыянсыздандыруу: ${g.need}') : '$have/${g.need}';
   }
 }
 
@@ -477,21 +477,21 @@ Widget _stone({bool cracked = false}) => Container(
 Widget _gem() => SizedBox(width: 36, height: 36, child: Center(child: Transform.rotate(angle: math.pi / 4, child: Container(width: 19, height: 19, decoration: BoxDecoration(color: gemC, borderRadius: BorderRadius.circular(4), boxShadow: const [BoxShadow(color: gemD, offset: Offset(3, 3))])))));
 
 const demoTexts = [
-  ('Соединяйте соседние плитки — сумма цепочки должна совпасть с целью.', 'Connect neighbouring tiles — the sum of the chain must match the target.'),
-  ('Плитка во льду участвует в цепочке как обычная — и лёд под ней трескается. Толстый лёд надо разбить дважды.', 'A tile on ice joins a chain like any other — and the ice under it cracks. Thick ice must be cracked twice.'),
-  ('Камень нельзя взять в цепочку, но он трескается, когда цепочка проходит рядом. Бомба разбивает камень сразу.', 'A stone cannot join a chain, but it cracks when a chain passes next to it. A bomb breaks a stone at once.'),
-  ('Цифры цепочки перемножаются. Единицы ничего не меняют, а лишняя цифра сразу «перелетает» цель.', 'The digits of the chain are multiplied. Ones change nothing, and one digit too many overshoots the target.'),
-  ('Убирайте плитки под кристаллом — он падает вниз. Кристалл засчитан, когда коснётся дна или камня.', 'Clear the tiles under a gem — it falls down. A gem counts when it touches the bottom or a stone.'),
-  ('Сумма может быть любой — главное, чтобы она делилась на цель без остатка. Минимум 3 плитки.', 'The sum can be anything — it just has to divide by the target with no remainder. At least 3 tiles.'),
-  ('Плитку под замком брать нельзя. Проведите цепочку рядом — сверху, снизу или сбоку — и замок откроется.', 'A locked tile cannot be taken. Run a chain next to it — above, below or beside — and the lock opens.'),
-  ('Цифры идут подряд по одной — вверх или вниз, не меняя направления. Сумма не важна, важна длина цепочки.', 'The digits go one step at a time — up or down, without turning back. The sum does not matter, the length does.'),
-  ('Счётчик на плитке уменьшается каждый ход. Возьмите её в цепочку до нуля — иначе взрыв и поражение.', 'The counter on a tile goes down every move. Take it into a chain before zero — or it explodes and you lose.'),
-  ('Знаки чередуются: первую цифру прибавляем, вторую вычитаем, третью снова прибавляем. Минимум 3 плитки.', 'The signs alternate: add the first digit, subtract the second, add the third again. At least 3 tiles.'),
-  ('Всё сразу: правило меняется от уровня к уровню, на поле лёд, камни, замки, бомбы и кристаллы.', 'Everything at once: the rule changes from level to level, with ice, stones, locks, bombs and gems on the board.'),
-  ('Первую цифру делим на вторую, результат — на третью, и всё без остатка. Начинайте цепочку с большой цифры.', 'Divide the first digit by the second, the result by the third, all with no remainder. Start the chain from a big digit.'),
-  ('Плитки на двух порталах одного цвета — соседи. Цепочка может уйти в портал и выйти с другой стороны поля.', 'Tiles on the two portals of one colour are neighbours. A chain can go into a portal and come out on the other side of the board.'),
-  ('Цепочка читается одинаково слева направо и справа налево, а сумма её цифр равна цели. Минимум 3 плитки.', 'The chain reads the same left to right and right to left, and its digits add up to the target. At least 3 tiles.'),
-  ('Правило меняется от уровня к уровню: деление, зеркало, сумма с порталами и плюс-минус.', 'The rule changes from level to level: division, mirror, sum with portals and plus-minus.'),
+  ('Соединяйте соседние плитки — сумма цепочки должна совпасть с целью.', 'Connect neighbouring tiles — the sum of the chain must match the target.', 'Коңшу плиткаларды туташтырыңыз — чынжырдын суммасы максатка дал келиши керек.'),
+  ('Плитка во льду участвует в цепочке как обычная — и лёд под ней трескается. Толстый лёд надо разбить дважды.', 'A tile on ice joins a chain like any other — and the ice under it cracks. Thick ice must be cracked twice.', 'Муздагы плитка чынжырга кадимкидей кирет — анын астындагы муз жарылат. Калың музду эки жолу талкалоо керек.'),
+  ('Камень нельзя взять в цепочку, но он трескается, когда цепочка проходит рядом. Бомба разбивает камень сразу.', 'A stone cannot join a chain, but it cracks when a chain passes next to it. A bomb breaks a stone at once.', 'Ташты чынжырга алууга болбойт, бирок чынжыр жанынан өткөндө ал жарылат. Бомба ташты дароо талкалайт.'),
+  ('Цифры цепочки перемножаются. Единицы ничего не меняют, а лишняя цифра сразу «перелетает» цель.', 'The digits of the chain are multiplied. Ones change nothing, and one digit too many overshoots the target.', 'Чынжырдын цифралары көбөйтүлөт. Бирлер эч нерсени өзгөртпөйт, ал эми ашыкча цифра максаттан дароо ашып кетет.'),
+  ('Убирайте плитки под кристаллом — он падает вниз. Кристалл засчитан, когда коснётся дна или камня.', 'Clear the tiles under a gem — it falls down. A gem counts when it touches the bottom or a stone.', 'Кристаллдын астындагы плиткаларды алыңыз — ал төмөн түшөт. Кристалл түпкө же ташка тийгенде эсептелет.'),
+  ('Сумма может быть любой — главное, чтобы она делилась на цель без остатка. Минимум 3 плитки.', 'The sum can be anything — it just has to divide by the target with no remainder. At least 3 tiles.', 'Сумма каалагандай болушу мүмкүн — эң негизгиси, ал максатка калдыксыз бөлүнсүн. Жок дегенде 3 плитка.'),
+  ('Плитку под замком брать нельзя. Проведите цепочку рядом — сверху, снизу или сбоку — и замок откроется.', 'A locked tile cannot be taken. Run a chain next to it — above, below or beside — and the lock opens.', 'Кулпудагы плитканы алууга болбойт. Чынжырды жанынан — үстүнөн, астынан же капталынан өткөрүңүз, кулпу ачылат.'),
+  ('Цифры идут подряд по одной — вверх или вниз, не меняя направления. Сумма не важна, важна длина цепочки.', 'The digits go one step at a time — up or down, without turning back. The sum does not matter, the length does.', 'Цифралар бирден катары менен жүрөт — өйдө же ылдый, багытын өзгөртпөй. Сумма маанилүү эмес, чынжырдын узундугу маанилүү.'),
+  ('Счётчик на плитке уменьшается каждый ход. Возьмите её в цепочку до нуля — иначе взрыв и поражение.', 'The counter on a tile goes down every move. Take it into a chain before zero — or it explodes and you lose.', 'Плиткадагы эсептегич ар бир жүрүштө азаят. Нөлгө жеткенче аны чынжырга алыңыз — болбосо жарылуу жана жеңилүү.'),
+  ('Знаки чередуются: первую цифру прибавляем, вторую вычитаем, третью снова прибавляем. Минимум 3 плитки.', 'The signs alternate: add the first digit, subtract the second, add the third again. At least 3 tiles.', 'Белгилер алмашып турат: биринчи цифраны кошобуз, экинчисин кемитебиз, үчүнчүсүн кайра кошобуз. Жок дегенде 3 плитка.'),
+  ('Всё сразу: правило меняется от уровня к уровню, на поле лёд, камни, замки, бомбы и кристаллы.', 'Everything at once: the rule changes from level to level, with ice, stones, locks, bombs and gems on the board.', 'Баары бирге: эреже деңгээлден деңгээлге өзгөрөт, талаада муз, таштар, кулпулар, бомбалар жана кристаллдар.'),
+  ('Первую цифру делим на вторую, результат — на третью, и всё без остатка. Начинайте цепочку с большой цифры.', 'Divide the first digit by the second, the result by the third, all with no remainder. Start the chain from a big digit.', 'Биринчи цифраны экинчисине бөлөбүз, натыйжаны үчүнчүсүнө, баары калдыксыз. Чынжырды чоң цифрадан баштаңыз.'),
+  ('Плитки на двух порталах одного цвета — соседи. Цепочка может уйти в портал и выйти с другой стороны поля.', 'Tiles on the two portals of one colour are neighbours. A chain can go into a portal and come out on the other side of the board.', 'Бир түстөгү эки порталдагы плиткалар — коңшулар. Чынжыр порталга кирип, талаанын экинчи жагынан чыга алат.'),
+  ('Цепочка читается одинаково слева направо и справа налево, а сумма её цифр равна цели. Минимум 3 плитки.', 'The chain reads the same left to right and right to left, and its digits add up to the target. At least 3 tiles.', 'Чынжыр солдон оңго да, оңдон солго да бирдей окулат, ал эми цифраларынын суммасы максатка барабар. Жок дегенде 3 плитка.'),
+  ('Правило меняется от уровня к уровню: деление, зеркало, сумма с порталами и плюс-минус.', 'The rule changes from level to level: division, mirror, sum with portals and plus-minus.', 'Эреже деңгээлден деңгээлге өзгөрөт: бөлүү, күзгү, порталдар менен сумма жана плюс-минус.'),
 ];
 
 // a tile with a portal ring around it, for the rules cards
@@ -549,7 +549,7 @@ class Demo extends StatelessWidget {
           for (final row in demoRows(ci, th.muted))
             Padding(padding: const EdgeInsets.only(bottom: 6), child: Wrap(alignment: WrapAlignment.center, crossAxisAlignment: WrapCrossAlignment.center, spacing: 3, children: row)),
           const SizedBox(height: 4),
-          Text(tr(demoTexts[ci].$1, demoTexts[ci].$2), textAlign: TextAlign.center, style: nunito(14.5, weight: 600, color: bodyInk(th), height: 1.45)),
+          Text(tr(demoTexts[ci].$1, demoTexts[ci].$2, demoTexts[ci].$3), textAlign: TextAlign.center, style: nunito(14.5, weight: 600, color: bodyInk(th), height: 1.45)),
         ]),
       );
 }

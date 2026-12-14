@@ -172,7 +172,7 @@ Future<void> shareResult(BuildContext context, String text) async {
     // no share sheet (a desktop browser): copy the text instead
     try {
       await Clipboard.setData(ClipboardData(text: text));
-      toast(tr('Скопировано — отправьте другу', 'Copied — send it to a friend'));
+      toast(tr('Скопировано — отправьте другу', 'Copied — send it to a friend', 'Көчүрүлдү — досуңузга жөнөтүңүз'));
     } catch (_) {/* no clipboard either */}
   }
 }
@@ -194,7 +194,7 @@ class ShareButton extends StatelessWidget {
               child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
                 const Icon(Icons.share_rounded, color: Colors.white, size: 20),
                 const SizedBox(width: 8),
-                Text(tr('Поделиться', 'Share').toUpperCase(), style: nunito(17, weight: 900, color: Colors.white, spacing: .6)),
+                Text(tr('Поделиться', 'Share', 'Бөлүшүү').toUpperCase(), style: nunito(17, weight: 900, color: Colors.white, spacing: .6)),
               ]),
             ),
           ),
@@ -292,35 +292,35 @@ Widget _modeIcon(String s, Color face, Color edge, {double size = 32}) => Center
     child: Container(width: 64, height: 64, margin: const EdgeInsets.only(bottom: 12), decoration: chunky(face, edge, radius: 20), alignment: Alignment.center, child: Text(s, style: nunito(size, weight: 900, color: Colors.white))));
 
 String _date(DateTime d) => '${d.day.toString().padLeft(2, '0')}.${d.month.toString().padLeft(2, '0')}.${d.year}';
-String _movesLeft() => tr('Ходов осталось', 'Moves left');
+String _movesLeft() => tr('Ходов осталось', 'Moves left', 'Калган жүрүштөр');
 
 // ---------- the cards ----------
 Widget introCard(BuildContext context, ChapterTheme th, Level l, Game g, {required bool chapterIntro, bool daily = false, bool custom = false}) {
   final kicker = custom
-      ? tr('Уровень из конструктора', 'Constructor level')
+      ? tr('Уровень из конструктора', 'Constructor level', 'Конструктордогу деңгээл')
       : daily
-      ? '${tr('Задача дня', 'Daily puzzle')} · ${_date(DateTime.now())}'
+      ? '${tr('Задача дня', 'Daily puzzle', 'Күндүн тапшырмасы')} · ${_date(DateTime.now())}'
       : chapterIntro
-          ? tr('Новая глава · ${l.chapter + 1}', 'New chapter · ${l.chapter + 1}')
-          : tr('Глава ${l.chapter + 1} · уровень ${l.k + 1} из 10', 'Chapter ${l.chapter + 1} · level ${l.k + 1} of 10');
+          ? tr('Новая глава · ${l.chapter + 1}', 'New chapter · ${l.chapter + 1}', 'Жаңы бөлүм · ${l.chapter + 1}')
+          : tr('Глава ${l.chapter + 1} · уровень ${l.k + 1} из 10', 'Chapter ${l.chapter + 1} · level ${l.k + 1} of 10', '${l.chapter + 1}-бөлүм · ${l.k + 1}/10-деңгээл');
   return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
     _icon(l.chapter),
     _kicker(kicker, th),
-    _h2(chapterIntro ? chName(l.chapter) : custom ? tr('Свой уровень', 'Custom level') : tr('Уровень ${l.n}', 'Level ${l.n}'), th),
+    _h2(chapterIntro ? chName(l.chapter) : custom ? tr('Свой уровень', 'Custom level', 'Өз деңгээлиңиз') : tr('Уровень ${l.n}', 'Level ${l.n}', '${l.n}-деңгээл'), th),
     if (chapterIntro) ...[Demo(l.chapter, th), _gap()],
     if (chapterIntro && l.chapter == 0) ...[
       _p(tr('Проведите пальцем по соседним плиткам — по горизонтали, вертикали или диагонали. Отпустите, когда условие выполнено.',
-          'Slide your finger over neighbouring tiles — across, down or diagonally. Let go when the rule is met.'), th),
+          'Slide your finger over neighbouring tiles — across, down or diagonally. Let go when the rule is met.', 'Манжаңызды коңшу плиткалардын үстүнөн жүргүзүңүз — туурасынан, тигинен же кыйгачынан. Шарт аткарылганда коё бериңиз.'), th),
       _p(tr('Цепочка из 5+ плиток оставляет бомбу: возьмите её в цепочку, и она взорвёт всё вокруг. Плитки «×2» удваивают очки.',
-          'A chain of 5+ tiles leaves a bomb: take it into a chain and it blows up everything around. «×2» tiles double the points.'), th),
+          'A chain of 5+ tiles leaves a bomb: take it into a chain and it blows up everything around. «×2» tiles double the points.', '5+ плиткадан турган чынжыр бомба калтырат: аны чынжырга алыңыз, ал айланасындагынын баарын жардырат. «×2» плиткалары упайды эки эсе көбөйтөт.'), th),
     ],
-    if (daily) _p(tr('Одинаковое поле у всех игроков сегодня. Завтра — новая задача.', 'Everyone gets the same board today. A new puzzle tomorrow.'), th),
+    if (daily) _p(tr('Одинаковое поле у всех игроков сегодня. Завтра — новая задача.', 'Everyone gets the same board today. A new puzzle tomorrow.', 'Бүгүн бардык оюнчулардын талаасы бирдей. Эртең — жаңы тапшырма.'), th),
     _ruleBox(l, th),
     for (final goal in g.goals()) _row(goalIcon(goal, 26), goalText(goal, long: true), th),
     _gap(6),
-    Text.rich(TextSpan(text: tr('Ходов на уровень: ', 'Moves for the level: '), children: [TextSpan(text: '${l.moves}', style: nunito(15, weight: 900, color: th.ink))]),
+    Text.rich(TextSpan(text: tr('Ходов на уровень: ', 'Moves for the level: ', 'Деңгээлге жүрүш: '), children: [TextSpan(text: '${l.moves}', style: nunito(15, weight: 900, color: th.ink))]),
         textAlign: TextAlign.center, style: nunito(15, weight: 600, color: th.muted)),
-    _actions(context, [(tr('Начать', 'Start'), 'go')], th),
+    _actions(context, [(tr('Начать', 'Start', 'Баштоо'), 'go')], th),
   ]);
 }
 
@@ -330,118 +330,118 @@ Widget rulesCard(BuildContext context, ChapterTheme th, int ci) {
   final bombLen = l.rule == Rule.prod || l.rule == Rule.div ? 4 : 5;
   return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
     _icon(ci),
-    _kicker(tr('Глава ${ci + 1} · правила', 'Chapter ${ci + 1} · rules'), th),
+    _kicker(tr('Глава ${ci + 1} · правила', 'Chapter ${ci + 1} · rules', '${ci + 1}-бөлүм · эрежелер'), th),
     _h2(chName(ci), th),
     Demo(ci, th),
     _gap(),
-    _row(tip(Icons.open_with_rounded), tr('Цепочку можно вести в 8 сторон, в том числе по диагонали. Провели лишнее — вернитесь назад.', 'A chain can go in 8 directions, diagonals included. Went too far? Go back.'), th),
-    _row(tip(Icons.local_fire_department_rounded), tr('Цепочка из $bombLen+ плиток оставляет бомбу — она взрывает всё вокруг.', 'A chain of $bombLen+ tiles leaves a bomb — it blows up everything around.'), th),
-    _row(tip(Icons.gavel_rounded), tr('Молоток, «Перемешать» и «Отменить ход» — по одному на уровень, ход не тратят.', 'Hammer, Shuffle and Undo — one of each per level, they cost no move.'), th),
-    _actions(context, [(tr('Понятно', 'Got it'), 'ok')], th),
+    _row(tip(Icons.open_with_rounded), tr('Цепочку можно вести в 8 сторон, в том числе по диагонали. Провели лишнее — вернитесь назад.', 'A chain can go in 8 directions, diagonals included. Went too far? Go back.', 'Чынжырды 8 тарапка, анын ичинде кыйгачынан жүргүзсө болот. Ашыкча кетсеңиз — артка кайтыңыз.'), th),
+    _row(tip(Icons.local_fire_department_rounded), tr('Цепочка из $bombLen+ плиток оставляет бомбу — она взрывает всё вокруг.', 'A chain of $bombLen+ tiles leaves a bomb — it blows up everything around.', '$bombLen+ плиткадан турган чынжыр бомба калтырат — ал айланасындагынын баарын жардырат.'), th),
+    _row(tip(Icons.gavel_rounded), tr('Молоток, «Перемешать» и «Отменить ход» — по одному на уровень, ход не тратят.', 'Hammer, Shuffle and Undo — one of each per level, they cost no move.', 'Балка, «Аралаштыруу» жана «Жүрүштү жокко чыгаруу» — деңгээлге бирден, жүрүш коротпойт.'), th),
+    _actions(context, [(tr('Понятно', 'Got it', 'Түшүндүм'), 'ok')], th),
   ]);
 }
 
 Widget marathonIntro(ChapterTheme th) => Builder(
       builder: (context) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         _modeIcon('∞', acc, accD),
-        _kicker(tr('Особый режим', 'Special mode'), th),
-        _h2(tr('Марафон', 'Marathon'), th),
+        _kicker(tr('Особый режим', 'Special mode', 'Өзгөчө режим'), th),
+        _h2(tr('Марафон', 'Marathon', 'Марафон'), th),
         _p(tr('30 ходов, правило — сумма. После каждой цепочки цель меняется на новое число от 10 до 16. Целей нет: набирайте как можно больше очков.',
-            '30 moves, the rule is the sum. After every chain the target changes to a new number from 10 to 16. No goals: score as much as you can.'), th),
-        _p(tr('Длинные цепочки, бомбы и плитки «×2» — ваш путь к рекорду.', 'Long chains, bombs and «×2» tiles are your way to a record.'), th),
-        _stats([(tr('Ходов', 'Moves'), '30'), (tr('Рекорд', 'Record'), '${save.marathon}')], th),
-        _actions(context, [(tr('Начать', 'Start'), 'go')], th),
+            '30 moves, the rule is the sum. After every chain the target changes to a new number from 10 to 16. No goals: score as much as you can.', '30 жүрүш, эреже — сумма. Ар бир чынжырдан кийин максат 10дон 16га чейинки жаңы санга өзгөрөт. Максаттар жок: мүмкүн болушунча көп упай топтоңуз.'), th),
+        _p(tr('Длинные цепочки, бомбы и плитки «×2» — ваш путь к рекорду.', 'Long chains, bombs and «×2» tiles are your way to a record.', 'Узун чынжырлар, бомбалар жана «×2» плиткалары — рекордго жол.'), th),
+        _stats([(tr('Ходов', 'Moves', 'Жүрүш'), '30'), (tr('Рекорд', 'Record', 'Рекорд'), '${save.marathon}')], th),
+        _actions(context, [(tr('Начать', 'Start', 'Баштоо'), 'go')], th),
       ]),
     );
 
 Widget endlessIntro(ChapterTheme th) => Builder(
       builder: (context) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         _modeIcon('🧘', const Color(0xFF14B8A6), const Color(0xFF0C8A7C), size: 30),
-        _kicker(tr('Особый режим', 'Special mode'), th),
-        _h2(tr('Бесконечная игра', 'Endless'), th),
+        _kicker(tr('Особый режим', 'Special mode', 'Өзгөчө режим'), th),
+        _h2(tr('Бесконечная игра', 'Endless', 'Чексиз оюн'), th),
         _p(tr('Играйте сколько хотите: ходы не кончаются. Каждые 10 цепочек цель становится больше. Лучший результат сохраняется.',
-            'Play as long as you like: the moves never run out. Every 10 chains the target grows. Your best score is saved.'), th),
-        _stats([(tr('Рекорд', 'Record'), '${save.endless}'), (tr('Цепочек за игру', 'Chains in a game'), '${save.endlessChains}')], th),
-        _actions(context, [(tr('Начать', 'Start'), 'go')], th, share: save.endless > 0 ? shareEndless(save.endless) : null),
+            'Play as long as you like: the moves never run out. Every 10 chains the target grows. Your best score is saved.', 'Каалашыңызча ойноңуз: жүрүштөр түгөнбөйт. Ар бир 10 чынжырдан кийин максат чоңоёт. Эң жакшы натыйжа сакталат.'), th),
+        _stats([(tr('Рекорд', 'Record', 'Рекорд'), '${save.endless}'), (tr('Цепочек за игру', 'Chains in a game', 'Оюндагы чынжырлар'), '${save.endlessChains}')], th),
+        _actions(context, [(tr('Начать', 'Start', 'Баштоо'), 'go')], th, share: save.endless > 0 ? shareEndless(save.endless) : null),
       ]),
     );
 
 // "🪙 +15" under the result
 Widget coinsLine(int n, ChapterTheme th) => Padding(
       padding: const EdgeInsets.only(bottom: 10),
-      child: Text(tr('🪙 +$n', '🪙 +$n'), textAlign: TextAlign.center, style: nunito(17, weight: 900, color: th.dark ? gold : const Color(0xFFC48A00))),
+      child: Text(tr('🪙 +$n', '🪙 +$n', '🪙 +$n'), textAlign: TextAlign.center, style: nunito(17, weight: 900, color: th.dark ? gold : const Color(0xFFC48A00))),
     );
 
 Widget winCard(BuildContext context, ChapterTheme th, Level l, Game g, {required bool chapterDone, required String share, int coins = 0}) {
   final s = g.stars(), last = l.n == levels.length;
-  final titles = [tr('Пройдено!', 'Done!'), tr('Хорошо!', 'Good!'), tr('Отлично!', 'Great!'), tr('Великолепно!', 'Superb!')];
+  final titles = [tr('Пройдено!', 'Done!', 'Өттүңүз!'), tr('Хорошо!', 'Good!', 'Жакшы!'), tr('Отлично!', 'Great!', 'Эң сонун!'), tr('Великолепно!', 'Superb!', 'Укмуштуудай!')];
   return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-    _kicker(tr('Уровень ${l.n}', 'Level ${l.n}'), th),
-    _h2(last ? tr('Игра пройдена!', 'You beat the game!') : chapterDone ? tr('Глава «${chName(l.chapter)}» пройдена!', 'Chapter «${chName(l.chapter)}» complete!') : titles[s], th),
+    _kicker(tr('Уровень ${l.n}', 'Level ${l.n}', '${l.n}-деңгээл'), th),
+    _h2(last ? tr('Игра пройдена!', 'You beat the game!', 'Оюн бүттү!') : chapterDone ? tr('Глава «${chName(l.chapter)}» пройдена!', 'Chapter «${chName(l.chapter)}» complete!', '«${chName(l.chapter)}» бөлүмү өтүлдү!') : titles[s], th),
     _stars(s, th),
-    _stats([(tr('Очки', 'Points'), '${g.score}'), (_movesLeft(), '${g.moves}'), (tr('Рекорд', 'Record'), '${save.best['${l.n}'] ?? g.score}')], th),
+    _stats([(tr('Очки', 'Points', 'Упай'), '${g.score}'), (_movesLeft(), '${g.moves}'), (tr('Рекорд', 'Record', 'Рекорд'), '${save.best['${l.n}'] ?? g.score}')], th),
     if (coins > 0) coinsLine(coins, th),
-    if (s < 3) _note(tr('Три звезды — если останется хотя бы 30% ходов.', 'Three stars — if at least 30% of the moves are left.'), th),
-    _actions(context, [if (!last) (tr('Дальше →', 'Next →'), 'next') else (tr('К уровням', 'Levels'), 'map'), (tr('Ещё раз', 'Again'), 'again'), if (!last) (tr('К уровням', 'Levels'), 'map')], th, share: share),
+    if (s < 3) _note(tr('Три звезды — если останется хотя бы 30% ходов.', 'Three stars — if at least 30% of the moves are left.', 'Үч жылдыз — жүрүштөрдүн жок дегенде 30% калса.'), th),
+    _actions(context, [if (!last) (tr('Дальше →', 'Next →', 'Андан ары →'), 'next') else (tr('К уровням', 'Levels', 'Деңгээлдерге'), 'map'), (tr('Ещё раз', 'Again', 'Дагы бир жолу'), 'again'), if (!last) (tr('К уровням', 'Levels', 'Деңгээлдерге'), 'map')], th, share: share),
   ]);
 }
 
 Widget loseCard(BuildContext context, ChapterTheme th, Level l, Game g) {
   final boom = g.boom;
   return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-    _kicker(l.custom ? tr('Свой уровень', 'Custom level') : tr('Уровень ${l.n}', 'Level ${l.n}'), th),
-    _h2(boom ? tr('Бомба взорвалась!', 'The bomb went off!') : tr('Ходы закончились', 'Out of moves'), th),
+    _kicker(l.custom ? tr('Свой уровень', 'Custom level', 'Өз деңгээлиңиз') : tr('Уровень ${l.n}', 'Level ${l.n}', '${l.n}-деңгээл'), th),
+    _h2(boom ? tr('Бомба взорвалась!', 'The bomb went off!', 'Бомба жарылды!') : tr('Ходы закончились', 'Out of moves', 'Жүрүштөр бүттү'), th),
     _p(boom
-        ? tr('Счётчик часовой бомбы дошёл до нуля. Убирайте плитки с таймером раньше — особенно красные.', 'A time bomb counter reached zero. Clear the tiles with a timer earlier — the red ones first.')
-        : tr('Совсем чуть-чуть не хватило — попробуйте ещё раз.', 'So close — try again.'), th),
+        ? tr('Счётчик часовой бомбы дошёл до нуля. Убирайте плитки с таймером раньше — особенно красные.', 'A time bomb counter reached zero. Clear the tiles with a timer earlier — the red ones first.', 'Сааттуу бомбанын эсептегичи нөлгө жетти. Таймери бар плиткаларды эртерээк алыңыз — айрыкча кызылдарын.')
+        : tr('Совсем чуть-чуть не хватило — попробуйте ещё раз.', 'So close — try again.', 'Бир аз гана жетпей калды — дагы аракет кылыңыз.'), th),
     for (final goal in g.goals())
       _row(
         goalIcon(goal, 26),
         goalText(goal, long: true).replaceAll(RegExp(r'\s\(\d+\)$'), '') +
-            (goal.done ? ' ✓' : ' — ${goal.counts ? tr('осталось ${goal.left}', '${goal.left} left') : tr('${goal.have} из ${goal.need}', '${goal.have} of ${goal.need}')}'),
+            (goal.done ? ' ✓' : ' — ${goal.counts ? tr('осталось ${goal.left}', '${goal.left} left', '${goal.left} калды') : tr('${goal.have} из ${goal.need}', '${goal.have} of ${goal.need}', '${goal.have} / ${goal.need}')}'),
         th,
         bg: goal.done ? (th.dark ? ok.withValues(alpha: .18) : const Color(0xFFE3F8EC)) : (th.dark ? acc.withValues(alpha: .16) : const Color(0xFFFFF0EC)),
         border: goal.done ? ok : (th.dark ? acc.withValues(alpha: .5) : const Color(0xFFFFC2B5)),
       ),
     _gap(4),
-    _note(tr('Совет: длинные цепочки дают бомбы, а молоток выручает в трудную минуту.', 'Tip: long chains make bombs, and the hammer helps in a tight spot.'), th),
-    _actions(context, [(tr('Ещё раз', 'Again'), 'again'), l.custom ? (tr('В конструктор', 'To the constructor'), 'map') : (tr('К уровням', 'Levels'), 'map')], th),
+    _note(tr('Совет: длинные цепочки дают бомбы, а молоток выручает в трудную минуту.', 'Tip: long chains make bombs, and the hammer helps in a tight spot.', 'Кеңеш: узун чынжырлар бомба берет, ал эми балка кыйын учурда жардам берет.'), th),
+    _actions(context, [(tr('Ещё раз', 'Again', 'Дагы бир жолу'), 'again'), l.custom ? (tr('В конструктор', 'To the constructor', 'Конструкторго'), 'map') : (tr('К уровням', 'Levels', 'Деңгээлдерге'), 'map')], th),
   ]);
 }
 
 // a level from the constructor is cleared: no prizes, but a way to send it on
 String shareCustom(String code, int stars, int score) => tr('Прошёл уровень из конструктора Numo: ${'⭐' * stars}, $score очков. Попробуй: $siteUrl/#lvl=$code',
-    'I beat a Numo constructor level: ${'⭐' * stars}, $score points. Try it: $siteUrl/#lvl=$code');
+    'I beat a Numo constructor level: ${'⭐' * stars}, $score points. Try it: $siteUrl/#lvl=$code', 'Numo конструкторундагы деңгээлди өттүм: ${'⭐' * stars}, $score упай. Сен да аракет кылып көр: $siteUrl/#lvl=$code');
 
 Widget customWinCard(BuildContext context, ChapterTheme th, Game g, {required String share}) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      _kicker(tr('Свой уровень', 'Custom level'), th),
-      _h2(tr('Уровень пройден!', 'Level cleared!'), th),
+      _kicker(tr('Свой уровень', 'Custom level', 'Өз деңгээлиңиз'), th),
+      _h2(tr('Уровень пройден!', 'Level cleared!', 'Деңгээл өтүлдү!'), th),
       _stars(g.stars(), th),
-      _stats([(tr('Очки', 'Points'), '${g.score}'), (_movesLeft(), '${g.moves}')], th),
-      _note(tr('За уровни из конструктора не дают звёзд и монет — это игра с друзьями.', 'Constructor levels give no stars or coins — they are for playing with friends.'), th),
-      _actions(context, [(tr('Ещё раз', 'Again'), 'again'), (tr('В конструктор', 'To the constructor'), 'edit'), (tr('В меню', 'Menu'), 'menu')], th, share: share),
+      _stats([(tr('Очки', 'Points', 'Упай'), '${g.score}'), (_movesLeft(), '${g.moves}')], th),
+      _note(tr('За уровни из конструктора не дают звёзд и монет — это игра с друзьями.', 'Constructor levels give no stars or coins — they are for playing with friends.', 'Конструктордогу деңгээлдер үчүн жылдыз жана тыйын берилбейт — бул достор менен оюн.'), th),
+      _actions(context, [(tr('Ещё раз', 'Again', 'Дагы бир жолу'), 'again'), (tr('В конструктор', 'To the constructor', 'Конструкторго'), 'edit'), (tr('В меню', 'Menu', 'Менюга'), 'menu')], th, share: share),
     ]);
 
 Widget marathonEnd(BuildContext context, ChapterTheme th, int score, int other, bool record, {int coins = 0}) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       _modeIcon('∞', acc, accD),
-      _kicker(tr('Марафон окончен', 'Marathon over'), th),
-      _h2(record ? tr('Новый рекорд!', 'New record!') : tr('Ходы закончились', 'Out of moves'), th),
-      _stats([(tr('Очки', 'Points'), '$score'), (record ? tr('Прошлый рекорд', 'Last record') : tr('Рекорд', 'Record'), '$other')], th),
+      _kicker(tr('Марафон окончен', 'Marathon over', 'Марафон бүттү'), th),
+      _h2(record ? tr('Новый рекорд!', 'New record!', 'Жаңы рекорд!') : tr('Ходы закончились', 'Out of moves', 'Жүрүштөр бүттү'), th),
+      _stats([(tr('Очки', 'Points', 'Упай'), '$score'), (record ? tr('Прошлый рекорд', 'Last record', 'Мурунку рекорд') : tr('Рекорд', 'Record', 'Рекорд'), '$other')], th),
       if (coins > 0) coinsLine(coins, th),
-      _note(record ? tr('Попробуйте побить его ещё раз.', 'Try to beat it again.') : tr('До рекорда не хватило ${count(other - score, 'очка', 'очков', 'очков', 'point', 'points')}.', '${count(other - score, '', '', '', 'point', 'points')} short of the record.'), th),
-      _actions(context, [(tr('Ещё раз', 'Again'), 'again'), (tr('В меню', 'Menu'), 'menu')], th, share: shareMarathon(score), post: ('marathon', score)),
+      _note(record ? tr('Попробуйте побить его ещё раз.', 'Try to beat it again.', 'Аны дагы бир жолу жаңылап көрүңүз.') : tr('До рекорда не хватило ${count(other - score, 'очка', 'очков', 'очков', 'point', 'points', 'упай')}.', '${count(other - score, '', '', '', 'point', 'points', 'упай')} short of the record.', 'Рекордго ${other - score} упай жетпей калды.'), th),
+      _actions(context, [(tr('Ещё раз', 'Again', 'Дагы бир жолу'), 'again'), (tr('В меню', 'Menu', 'Менюга'), 'menu')], th, share: shareMarathon(score), post: ('marathon', score)),
     ]);
 
 Widget dailyWinCard(BuildContext context, ChapterTheme th, Game g, {required String share, int coins = 0}) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      _kicker(tr('Задача дня', 'Daily puzzle'), th),
-      _h2(tr('Решено!', 'Solved!'), th),
+      _kicker(tr('Задача дня', 'Daily puzzle', 'Күндүн тапшырмасы'), th),
+      _h2(tr('Решено!', 'Solved!', 'Чечилди!'), th),
       _stars(g.stars(), th),
-      _stats([(tr('Очки', 'Points'), '${g.score}'), (_movesLeft(), '${g.moves}'), (tr('Серия', 'Streak'), '🔥 ${save.liveStreak}')], th),
+      _stats([(tr('Очки', 'Points', 'Упай'), '${g.score}'), (_movesLeft(), '${g.moves}'), (tr('Серия', 'Streak', 'Катар'), '🔥 ${save.liveStreak}')], th),
       if (coins > 0) coinsLine(coins, th),
       _note(
-          '${tr('Дней подряд: ${save.liveStreak}, лучшая серия: ${save.streakBest}.', 'Days in a row: ${save.liveStreak}, best streak: ${save.streakBest}.')}\n${tr('Новая задача появится завтра.', 'A new puzzle tomorrow.')}',
+          '${tr('Дней подряд: ${save.liveStreak}, лучшая серия: ${save.streakBest}.', 'Days in a row: ${save.liveStreak}, best streak: ${save.streakBest}.', 'Катары менен күндөр: ${save.liveStreak}, эң узун катар: ${save.streakBest}.')}\n${tr('Новая задача появится завтра.', 'A new puzzle tomorrow.', 'Жаңы тапшырма эртең чыгат.')}',
           th),
-      _actions(context, [(tr('В меню', 'Menu'), 'menu')], th, share: share, post: ('daily', g.score)),
+      _actions(context, [(tr('В меню', 'Menu', 'Менюга'), 'menu')], th, share: share, post: ('daily', g.score)),
     ]);
 
 // ---------- today's tasks ----------
@@ -451,16 +451,16 @@ Widget tasksCard(BuildContext context, ChapterTheme th) {
   return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
     _modeIcon('✅', ok, okD, size: 28),
     _kicker('${_date(DateTime.now())} · $tasksDone/3', th),
-    _h2(tr('Задания на сегодня', 'Today\'s tasks'), th),
+    _h2(tr('Задания на сегодня', 'Today\'s tasks', 'Бүгүнкү тапшырмалар'), th),
     for (var i = 0; i < 3; i++) _taskRow(list[i], save.missionsHave[i], th),
     _gap(4),
     _note(
         save.missionsClaimed
-            ? tr('Награда получена: +1 подсказка ✓', 'Reward received: +1 hint ✓')
-            : tr('Выполните все три — получите +1 подсказку. Завтра будут новые задания.', 'Complete all three to get +1 hint. New tasks tomorrow.'),
+            ? tr('Награда получена: +1 подсказка ✓', 'Reward received: +1 hint ✓', 'Сыйлык алынды: +1 кеңеш ✓')
+            : tr('Выполните все три — получите +1 подсказку. Завтра будут новые задания.', 'Complete all three to get +1 hint. New tasks tomorrow.', 'Үчөөнү тең аткарыңыз — +1 кеңеш аласыз. Эртең жаңы тапшырмалар болот.'),
         th),
-    if (save.bonusHints > 0) ...[_gap(4), _note(tr('Бонусных подсказок: ${save.bonusHints}', 'Bonus hints: ${save.bonusHints}'), th)],
-    _actions(context, [(tr('Понятно', 'Got it'), 'ok')], th),
+    if (save.bonusHints > 0) ...[_gap(4), _note(tr('Бонусных подсказок: ${save.bonusHints}', 'Bonus hints: ${save.bonusHints}', 'Бонустук кеңештер: ${save.bonusHints}'), th)],
+    _actions(context, [(tr('Понятно', 'Got it', 'Түшүндүм'), 'ok')], th),
   ]);
 }
 
@@ -513,8 +513,8 @@ Widget achievementsCard(BuildContext context, ChapterTheme th) {
   }
 
   return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-    _kicker(tr('$got из ${achList.length}', '$got of ${achList.length}'), th),
-    _h2(tr('Достижения', 'Achievements'), th),
+    _kicker(tr('$got из ${achList.length}', '$got of ${achList.length}', '$got / ${achList.length}'), th),
+    _h2(tr('Достижения', 'Achievements', 'Жетишкендиктер'), th),
     for (var i = 0; i < achList.length; i += 2)
       Padding(
         padding: const EdgeInsets.only(bottom: 8),
@@ -526,7 +526,7 @@ Widget achievementsCard(BuildContext context, ChapterTheme th) {
           ]),
         ),
       ),
-    _actions(context, [(tr('Закрыть', 'Close'), 'ok')], th),
+    _actions(context, [(tr('Закрыть', 'Close', 'Жабуу'), 'ok')], th),
   ]);
 }
 
@@ -606,19 +606,19 @@ class _SettingsCardState extends State<SettingsCard> {
           ]),
         );
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      _h2(tr('Настройки', 'Settings'), th),
-      toggle(Icons.volume_up_rounded, tr('Звуки', 'Sounds'), save.sound, () => _set(() {
+      _h2(tr('Настройки', 'Settings', 'Жөндөөлөр'), th),
+      toggle(Icons.volume_up_rounded, tr('Звуки', 'Sounds', 'Үндөр'), save.sound, () => _set(() {
             save.sound = !save.sound;
             if (save.sound) sfx.pick(3);
           })),
-      toggle(Icons.music_note_rounded, tr('Музыка', 'Music'), save.music, () => _set(() => save.music = !save.music)),
-      toggle(Icons.vibration_rounded, tr('Вибрация', 'Vibration'), save.vibrate, () => _set(() {
+      toggle(Icons.music_note_rounded, tr('Музыка', 'Music', 'Музыка'), save.music, () => _set(() => save.music = !save.music)),
+      toggle(Icons.vibration_rounded, tr('Вибрация', 'Vibration', 'Титирөө'), save.vibrate, () => _set(() {
             save.vibrate = !save.vibrate;
             if (save.vibrate) HapticFeedback.mediumImpact();
           })),
       _gap(4),
-      choice(tr('Оформление', 'Style'), [(tr('Классика', 'Classic'), 'classic'), (tr('Яркое', 'Bright'), 'bright')], save.look, (v) => _set(() => save.look = v!)),
-      choice(tr('Тема', 'Theme'), [(tr('Авто', 'Auto'), 'auto'), (tr('Светлая', 'Light'), 'light'), (tr('Тёмная', 'Dark'), 'dark')], save.theme, (v) => _set(() => save.theme = v!)),
+      choice(tr('Оформление', 'Style', 'Көрүнүш'), [(tr('Классика', 'Classic', 'Классика'), 'classic'), (tr('Яркое', 'Bright', 'Ачык'), 'bright')], save.look, (v) => _set(() => save.look = v!)),
+      choice(tr('Тема', 'Theme', 'Тема'), [(tr('Авто', 'Auto', 'Авто'), 'auto'), (tr('Светлая', 'Light', 'Жарык'), 'light'), (tr('Тёмная', 'Dark', 'Караңгы'), 'dark')], save.theme, (v) => _set(() => save.theme = v!)),
       GestureDetector(
         onTap: () async {
           await showCard(context, th, AccountCard(th));
@@ -632,16 +632,16 @@ class _SettingsCardState extends State<SettingsCard> {
           child: Row(children: [
             const Text('☁️', style: TextStyle(fontSize: 20)),
             const SizedBox(width: 10),
-            Expanded(child: Text(tr('Аккаунт', 'Account'), style: nunito(16, weight: 800, color: th.ink))),
-            Flexible(child: Text(cloud.signedIn ? cloud.email : tr('войти', 'sign in'), maxLines: 1, overflow: TextOverflow.ellipsis, style: nunito(14, weight: 700, color: th.muted))),
+            Expanded(child: Text(tr('Аккаунт', 'Account', 'Аккаунт'), style: nunito(16, weight: 800, color: th.ink))),
+            Flexible(child: Text(cloud.signedIn ? cloud.email : tr('войти', 'sign in', 'кирүү'), maxLines: 1, overflow: TextOverflow.ellipsis, style: nunito(14, weight: 700, color: th.muted))),
           ]),
         ),
       ),
       if (remindSupported) ...[
-        toggle(Icons.notifications_active_rounded, tr('Напоминание вечером', 'Evening reminder'), save.remind, () async {
+        toggle(Icons.notifications_active_rounded, tr('Напоминание вечером', 'Evening reminder', 'Кечки эскертүү'), save.remind, () async {
           final v = !save.remind;
           if (v && !await askReminderPermission()) {
-            toast(tr('Разрешите уведомления для Numo в настройках телефона', 'Allow notifications for Numo in the phone settings'), important: true);
+            toast(tr('Разрешите уведомления для Numo в настройках телефона', 'Allow notifications for Numo in the phone settings', 'Телефондун жөндөөлөрүнөн Numo үчүн билдирмелерге уруксат бериңиз'), important: true);
             return;
           }
           _set(() => save.remind = v);
@@ -651,30 +651,30 @@ class _SettingsCardState extends State<SettingsCard> {
           Center(
             child: GestureDetector(
               onTap: () async {
-                final t = await showTimePicker(context: context, initialTime: TimeOfDay(hour: save.remindAt ~/ 60, minute: save.remindAt % 60), helpText: tr('Во сколько напомнить?', 'When to remind you?'));
+                final t = await showTimePicker(context: context, initialTime: TimeOfDay(hour: save.remindAt ~/ 60, minute: save.remindAt % 60), helpText: tr('Во сколько напомнить?', 'When to remind you?', 'Саат канчада эскертейин?'));
                 if (t == null) return;
                 _set(() => save.remindAt = t.hour * 60 + t.minute);
                 planReminders();
               },
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(8, 0, 8, 10),
-                child: Text(tr('Каждый день в ${timeText(save.remindAt)}, если ещё не играли · изменить', 'Every day at ${timeText(save.remindAt)} unless you played · change'),
+                child: Text(tr('Каждый день в ${timeText(save.remindAt)}, если ещё не играли · изменить', 'Every day at ${timeText(save.remindAt)} unless you played · change', 'Күн сайын саат ${timeText(save.remindAt)}, эгер али ойной элек болсоңуз · өзгөртүү'),
                     textAlign: TextAlign.center, style: nunito(13.5, weight: 800, color: accentInk(th)).copyWith(decoration: TextDecoration.underline, decorationColor: accentInk(th))),
               ),
             ),
           ),
       ],
-      choice(tr('Язык', 'Language'), [('Русский', 'ru'), ('English', 'en')], isEn ? 'en' : 'ru', (v) => _set(() => save.lang = v)),
+      choice(tr('Язык', 'Language', 'Тил'), [('Кыргызча', 'ky'), ('Русский', 'ru'), ('English', 'en')], lang, (v) => _set(() => save.lang = v)),
       Center(
         child: GestureDetector(
           onTap: () => Navigator.of(context).pop('rules'),
           child: Padding(
             padding: const EdgeInsets.all(8),
-            child: Text(tr('Как играть', 'How to play'), style: nunito(15.5, weight: 900, color: accentInk(th)).copyWith(decoration: TextDecoration.underline, decorationColor: accentInk(th))),
+            child: Text(tr('Как играть', 'How to play', 'Кантип ойнойт'), style: nunito(15.5, weight: 900, color: accentInk(th)).copyWith(decoration: TextDecoration.underline, decorationColor: accentInk(th))),
           ),
         ),
       ),
-      _actions(context, [(tr('Готово', 'Done'), 'ok')], th),
+      _actions(context, [(tr('Готово', 'Done', 'Даяр'), 'ok')], th),
     ]);
   }
 }

@@ -71,4 +71,22 @@ void main() {
       await t.pump(const Duration(seconds: 2));
     });
   }
+  testWidgets('kyrgyz', (t) async {
+    SharedPreferences.setMockInitialValues({});
+    await t.runAsync(save.load);
+    save
+      ..theme = 'light'
+      ..lang = 'ky'
+      ..sound = false;
+    addTearDown(t.view.reset);
+    await shot(t, GameScreen(key: const ValueKey(3), n: 3), 'ky-intro');
+    await t.tap(find.text('БАШТОО'));
+    for (var i = 0; i < 6; i++) {
+      await t.pump(const Duration(milliseconds: 300));
+    }
+    if (autoUpdateGoldenFiles) await expectLater(find.byType(MaterialApp), matchesGoldenFile('shots/ky-level.png'));
+    await shot(t, const ConstructorScreen(), 'ky-ctor');
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(seconds: 2));
+  });
 }
