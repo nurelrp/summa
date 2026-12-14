@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart';
+import 'cloud.dart';
 import 'logic.dart';
 import 'progress.dart';
 import 'save.dart';
@@ -15,6 +16,7 @@ import 'strings.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
+part 'account.dart';
 part 'leaderboard.dart';
 
 final navKey = GlobalKey<NavigatorState>();
@@ -598,6 +600,24 @@ class _SettingsCardState extends State<SettingsCard> {
       _gap(4),
       choice(tr('Оформление', 'Style'), [(tr('Классика', 'Classic'), 'classic'), (tr('Яркое', 'Bright'), 'bright')], save.look, (v) => _set(() => save.look = v!)),
       choice(tr('Тема', 'Theme'), [(tr('Авто', 'Auto'), 'auto'), (tr('Светлая', 'Light'), 'light'), (tr('Тёмная', 'Dark'), 'dark')], save.theme, (v) => _set(() => save.theme = v!)),
+      GestureDetector(
+        onTap: () async {
+          await showCard(context, th, AccountCard(th));
+          if (mounted) setState(() {});
+        },
+        behavior: HitTestBehavior.opaque,
+        child: Container(
+          margin: const EdgeInsets.only(bottom: 10),
+          padding: const EdgeInsets.fromLTRB(12, 11, 12, 11),
+          decoration: BoxDecoration(color: th.bg, borderRadius: BorderRadius.circular(14), border: Border.all(color: th.line, width: 2)),
+          child: Row(children: [
+            const Text('☁️', style: TextStyle(fontSize: 20)),
+            const SizedBox(width: 10),
+            Expanded(child: Text(tr('Аккаунт', 'Account'), style: nunito(16, weight: 800, color: th.ink))),
+            Flexible(child: Text(cloud.signedIn ? cloud.email : tr('войти', 'sign in'), maxLines: 1, overflow: TextOverflow.ellipsis, style: nunito(14, weight: 700, color: th.muted))),
+          ]),
+        ),
+      ),
       choice(tr('Язык', 'Language'), [('Русский', 'ru'), ('English', 'en')], isEn ? 'en' : 'ru', (v) => _set(() => save.lang = v)),
       Center(
         child: GestureDetector(

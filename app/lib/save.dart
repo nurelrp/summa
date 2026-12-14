@@ -1,6 +1,7 @@
 // Saved progress: stars, best scores, seen chapter intros, settings, records, streak, daily tasks, stats and achievements.
 // The JSON is the same as the web version's localStorage 'summa.v1'.
 import 'dart:convert';
+import 'dart:math' as math;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'logic.dart';
 
@@ -24,6 +25,9 @@ class Save {
   bool missionsClaimed = false;
   Map<String, int> stats = {};
   Map<String, String> ach = {};
+  String week = ''; // the league week (its Monday) the points below belong to
+  int weekPts = 0, at = 0; // at: when the save last changed, for joining it with the cloud copy
+  static void Function()? onStore; // the cloud copy follows every change (cloud.dart)
 
   Future<void> load() async {
     try {
@@ -76,6 +80,9 @@ class Save {
       _migrated = true;
     }
     ach = {for (final e in ((j['ach'] as Map?) ?? {}).entries) '${e.key}': '${e.value}'};
+    week = j['week'] is String ? j['week'] as String : '';
+    weekPts = (j['weekPts'] as num?)?.toInt() ?? 0;
+    at = (j['at'] as num?)?.toInt() ?? 0;
     if (j['v'] == null) {
       // chapter 10 «Плюс-минус» was inserted before the finale: the old levels 91–100 are now 101–110
       for (var n = 100; n >= 91; n--) {
@@ -115,9 +122,19 @@ class Save {
         'ach': ach,
         'tutorial': tutorial,
         'name': name,
+        'week': week,
+        'weekPts': weekPts,
+        'at': at,
       };
 
-  void store() => _prefs?.setString(_key, jsonEncode(toJson()));
+  void store() {
+    at = DateTime.now().millisecondsSinceEpoch;
+    write();
+    onStore?.call();
+  }
+
+  // writes without marking a change (after joining with the cloud copy)
+  void write() => _prefs?.setString(_key, jsonEncode(toJson()));
 
   int starsOf(int n) => stars['$n'] ?? 0;
   int get totalStars => stars.values.fold(0, (a, b) => a + b);
@@ -127,6 +144,16 @@ class Save {
     coins += n;
     addStat('coinsEarned', n);
   }
+  // points for the weekly league; a new week starts from zero
+  void leaguePts(int n) {
+    final w = weekStart();
+    if (week != w) {
+      week = w;
+      weekPts = 0;
+    }
+    weekPts += math.max(0, n);
+  }
+
   int get nextLevel {
     for (final l in levels) {
       if (starsOf(l.n) == 0) return l.n;
@@ -151,6 +178,12 @@ String today() => dayString();
 int dayNum() {
   final d = DateTime.now();
   return DateTime.utc(d.year, d.month, d.day).millisecondsSinceEpoch ~/ 86400000;
+}
+
+// the Monday of this week in Bishkek time, as 2026-12-14 (the league weeks)
+String weekStart([DateTime? now]) {
+  final d = (now ?? DateTime.now()).toUtc().add(const Duration(hours: 6));
+  return DateTime.utc(d.year, d.month, d.day - (d.weekday - 1)).toIso8601String().substring(0, 10);
 }
 
 Level dailyLevel() => levels[40 + (dayNum() * 37) % 60];

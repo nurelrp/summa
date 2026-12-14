@@ -3,6 +3,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'cards.dart';
+import 'cloud.dart';
 import 'game_screen.dart';
 import 'logic.dart';
 import 'progress.dart';
@@ -17,6 +18,7 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
   await save.load();
+  await cloud.load();
   sfx.on = save.sound;
   Sfx.vibrate = save.vibrate;
   music.on = save.music;
@@ -35,6 +37,8 @@ class _SummaAppState extends State<SummaApp> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     music.sync();
+    // a signed-in player gets the cloud copy joined in at start
+    if (cloud.signedIn) cloud.sync(pullFirst: true).then((_) => prefsTick.value++, onError: (_) {/* offline: next time */});
   }
 
   @override
@@ -45,7 +49,10 @@ class _SummaAppState extends State<SummaApp> with WidgetsBindingObserver {
 
   // the music stops while the app is in the background
   @override
-  void didChangeAppLifecycleState(AppLifecycleState state) => music.pause(state != AppLifecycleState.resumed);
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    music.pause(state != AppLifecycleState.resumed);
+    if (state == AppLifecycleState.paused) cloud.flush(); // the last changes go to the cloud before the app sleeps
+  }
 
   // "auto" theme follows the system
   @override
@@ -177,7 +184,14 @@ class _MenuScreenState extends State<MenuScreen> with SingleTickerProviderStateM
                     Expanded(child: _wide('📊', tr('Статистика', 'Statistics'), tr('Ваши рекорды', 'Your records'), false, () => showCard(context, th, statsCard(context, th)))),
                   ]),
                   const SizedBox(height: 10),
-                  _wide('🏅', tr('Рекорды', 'Leaderboard'), tr('Задача дня, марафон, бесконечная', 'Daily, marathon, endless'), false, () => showCard(context, th, LeaderboardCard(th: th))),
+                  Row(children: [
+                    Expanded(child: _wide('🛡️', tr('Лига недели', 'Weekly league'), save.week == weekStart() && save.weekPts > 0 ? tr('${grouped(save.weekPts)} очк. лиги', '${grouped(save.weekPts)} league pts') : tr('бронза, серебро, золото', 'bronze, silver, gold'), false, () async {
+                      await showCard(context, th, LeagueCard(th));
+                      if (mounted) setState(() {});
+                    })),
+                    const SizedBox(width: 10),
+                    Expanded(child: _wide('🏅', tr('Рекорды', 'Leaderboard'), tr('Марафон и другие', 'Marathon and more'), false, () => showCard(context, th, LeaderboardCard(th: th)))),
+                  ]),
                   const SizedBox(height: 18),
                   if (total > 0)
                     Container(

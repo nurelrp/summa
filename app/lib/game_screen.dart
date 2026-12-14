@@ -161,6 +161,7 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
       final d = today(), got = save.daily.containsKey(d) ? 1 : 15;
       save.daily[d] = math.max(save.daily[d] ?? 0, s);
       save.earn(got);
+      save.leaguePts(30);
       _report(Reporter()..dailyWin());
       showCard(context, th, dailyWinCard(context, th, game, share: shareDaily(level.n, s, game.score, seed, save.liveStreak), coins: got), confetti: true);
       return;
@@ -168,6 +169,7 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
     final n = level.n, first = save.starsOf(n) == 0;
     final gain = (first ? 5 : 0) + 5 * math.max<int>(0, s - save.starsOf(n)), got = gain > 0 ? gain : 1; // new stars pay, a replay gives a coin
     save.earn(got);
+    save.leaguePts(10 + 5 * s);
     save.stars['$n'] = math.max(save.starsOf(n), s);
     save.best['$n'] = math.max(save.best['$n'] ?? 0, game.score);
     _report(Reporter()..levelWin(stars: s, noHints: hintsUsed == 0, noHelp: !helped, chapter: level.chapter));
@@ -191,6 +193,7 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
         Sfx.buzz(4);
       }
       final got = paid ? 0 : game.score ~/ 500;
+      if (!paid) save.leaguePts(game.score ~/ 100);
       paid = true;
       if (got > 0) save.earn(got);
       _report(Reporter()..marathonEnd());
@@ -698,11 +701,10 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
     if (busy || endCardOpen) return;
     endCardOpen = true;
     final got = paid ? 0 : game.score ~/ 1000;
+    if (!paid) save.leaguePts(game.score ~/ 200);
     paid = true;
-    if (got > 0) {
-      save.earn(got);
-      save.store();
-    }
+    if (got > 0) save.earn(got);
+    save.store();
     final a = await showCard(context, th, endlessEnd(context, th, game.score, game.chains, coins: got));
     endCardOpen = false;
     if (!mounted) return;
