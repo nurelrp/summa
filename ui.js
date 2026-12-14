@@ -1,5 +1,5 @@
 // Numo: screens, board drawing, input, sound, music and saved progress. The rules live in logic.js, the texts in i18n.js.
-import { LEVELS, CHAPTERS, Game, N, rng, minLen, isMirror } from './logic.js';
+import { LEVELS, CHAPTERS, Game, N, rng, minLen, isMirror, RULE_KEYS, CUSTOM_LIMITS, ruleChapter, encodeLevel, decodeLevel, codeSeed } from './logic.js';
 import { best } from './tools/bot.mjs';
 import * as cloud from './cloud.js';
 import { t, setLang, getLang, autoLang, chName, chAbout, ruleText, fmt } from './i18n.js';
@@ -277,7 +277,7 @@ function map() {
 // ---------- the game screen ----------
 let paid = false, paidLeague = false;                                    // coins for marathon and endless are given once a game
 let game = null, level = null, hints = HINTS, hammers = HAMMERS, shuffles = SHUFFLES, undos = UNDOS, busy = false, hammerMode = false;
-let mode = 'level';                                    // 'level', 'daily', 'marathon' or 'endless'
+let mode = 'level';                                    // 'level', 'daily', 'marathon', 'endless' or 'custom' (from the constructor)
 let seed = 0, snap = null, used = null, recAtStart = 0, recToasted = false, challenge = null;
 const els = new Map();                                 // tile id → element
 let cellsEls = [], portalCls = [];
@@ -302,7 +302,7 @@ function startDaily() { mode = 'daily'; challenge = null; begin(dailyLevel(), da
 const special = extra => ({ n: 0, chapter: 0, k: 0, rule: 'sum', target: 12, goals: {}, ice: null, stones: null, locks: null, timer: 0, marathon: true, ...extra });
 function startMarathon() { mode = 'marathon'; challenge = null; begin(special({ moves: 30 })); }
 function startEndless() { mode = 'endless'; challenge = null; begin(special({ moves: 999, endless: true })); }
-const again = () => mode === 'marathon' ? startMarathon() : mode === 'endless' ? startEndless() : mode === 'daily' ? startDaily() : start(level.n, challenge?.seed);
+const again = () => mode === 'marathon' ? startMarathon() : mode === 'endless' ? startEndless() : mode === 'daily' ? startDaily() : mode === 'custom' ? playCustom(customCode) : start(level.n, challenge?.seed);
 
 function setRule() {
   $('#rule-op').textContent = OP[level.rule];
@@ -313,10 +313,10 @@ function setRule() {
 }
 function setTitle() {
   const title = $('#lvl-title');
-  title.textContent = mode === 'marathon' ? t('marathon') : mode === 'endless' ? t('endless') : mode === 'daily' ? t('dailyN', level.n) : t('levelN', level.n);
+  title.textContent = mode === 'marathon' ? t('marathon') : mode === 'endless' ? t('endless') : mode === 'daily' ? t('dailyN', level.n) : mode === 'custom' ? t('customLvl') : t('levelN', level.n);
   title.classList.toggle('long', title.textContent.length > 11);
   $('#lvl-ch').textContent = mode === 'marathon' ? t('recordC', save.marathon) : mode === 'endless' ? t('recordC', recAtStart)
-    : `${t('chapterN', level.chapter + 1)} · ${chName(level.chapter)}`;
+    : mode === 'custom' ? t('customKicker') : `${t('chapterN', level.chapter + 1)} · ${chName(level.chapter)}`;
 }
 
 function begin(L, s) {
@@ -346,7 +346,7 @@ function begin(L, s) {
   updateHud();
   drawPath();
   // the first visit to a chapter opens with a card explaining its rules
-  const intro = !noGoals() && !save.seen[level.chapter];
+  const intro = !noGoals() && mode !== 'custom' && !save.seen[level.chapter];
   openCard(mode === 'marathon' ? marathonIntro() : mode === 'endless' ? endlessIntro() : introHtml(intro), card => {
     card.querySelector('[data-go]').onclick = () => {
       closeCard();
@@ -360,9 +360,9 @@ function introHtml(chapterIntro) {
   const goals = game.goals().map(g => `<li>${goalIcon(g)}${goalText(g, true)}</li>`).join('');
   const how = level.chapter === 0 && chapterIntro ? `<p>${t('how1')}</p><p>${t('how2')}</p>` : '';
   const kicker = mode === 'daily' ? t('kickerDaily', today().split('-').reverse().join('.'))
-    : chapterIntro ? t('kickerNewCh', level.chapter + 1) : t('kickerLevel', level.chapter + 1, level.k + 1);
+    : mode === 'custom' ? t('customKicker') : chapterIntro ? t('kickerNewCh', level.chapter + 1) : t('kickerLevel', level.chapter + 1, level.k + 1);
   return `${chi(level.chapter)}<p class="kicker">${kicker}</p>
-    <h2>${chapterIntro ? chName(level.chapter) : t('levelN', level.n)}</h2>
+    <h2>${chapterIntro ? chName(level.chapter) : mode === 'custom' ? t('customLvl') : t('levelN', level.n)}</h2>
     ${chapterIntro ? demoHtml(level.chapter) : ''}${how}
     ${mode === 'daily' ? `<p>${t('dailyNote')}</p>` : ''}
     <div class="rule-box"><div class="target"><i>${OP[level.rule]}</i><b>${level.target}</b></div><span>${ruleText(level.rule, level.target)}</span></div>
@@ -1144,11 +1144,141 @@ async function leagueCard() {
 })();
 document.addEventListener('visibilitychange', () => { if (document.hidden && cloud.signedIn()) { clearTimeout(syncTimer); syncNow().catch(() => { /* next time */ }); } });
 
+// ---------- the level constructor: a player builds a level and shares it as a code ----------
+// The draft lives in its own key, so the cloud copy of the progress does not carry half-made levels.
+const DRAFT_KEY = 'summa.draft';
+const BRUSHES = [['ice', 1], ['ice2', 2], ['stone', 6], ['stone2', 7], ['lock', 3], ['portal', -1], ['erase', 0]];
+let customCode = '';
+const newDraft = () => ({ rule: 'sum', target: 12, moves: 20, score: 0, dv: 0, dc: 10, gems: 0, bombs: 0, fuse: 8, cells: Array(N * N).fill(0), portals: [] });
+let draft = (() => { try { const d = JSON.parse(localStorage.getItem(DRAFT_KEY)); return d?.cells?.length === N * N ? { ...newDraft(), ...d } : newDraft(); } catch { return newDraft(); } })();
+let brush = 1, portalFrom = -1;
+const keepDraft = () => { try { localStorage.setItem(DRAFT_KEY, JSON.stringify(draft)); } catch { /* private mode */ } };
+function draftLevel(d = draft) {
+  const grid = f => Array.from({ length: N }, (_, r) => Array.from({ length: N }, (_, c) => f(d.cells[r * N + c])));
+  return { rule: d.rule, target: d.target, moves: d.moves, timer: d.bombs ? d.fuse || 8 : 0, portals: d.portals.length ? d.portals.map(([a, b]) => [Math.floor(a / N), a % N, Math.floor(b / N), b % N]) : null,
+    goals: { ...(d.score ? { score: d.score } : {}), ...(d.dv ? { digit: { v: d.dv, count: d.dc } } : {}), ...(d.gems ? { gems: d.gems } : {}), ...(d.bombs ? { timers: d.bombs } : {}) },
+    ice: grid(v => v >= 6 ? 0 : v % 3), stones: grid(v => v >= 6 ? v - 5 : 0), locks: grid(v => v >= 3 && v < 6 ? 1 : 0) };
+}
+function draftFrom(L) {   // a level from a code back into the constructor, to change it
+  const cells = Array.from({ length: N * N }, (_, i) => { const r = Math.floor(i / N), c = i % N, st = L.stones?.[r][c] || 0; return st ? 5 + st : (L.ice?.[r][c] || 0) + (L.locks?.[r][c] ? 3 : 0); });
+  return { rule: L.rule, target: L.target, moves: L.moves, score: L.goals.score || 0, dv: L.goals.digit?.v || 0, dc: L.goals.digit?.count || 10, gems: L.goals.gems || 0, bombs: L.goals.timers || 0, fuse: L.timer || 8,
+    cells, portals: (L.portals || []).map(([a, b, c, d]) => [a * N + b, c * N + d]) };
+}
+function playCustom(code) {
+  const L = decodeLevel(code);
+  if (!L) return toast(t('ctorBadCode'), true);
+  customCode = encodeLevel(L);
+  mode = 'custom'; challenge = null;
+  begin(L, codeSeed(customCode));
+}
+function ctorCard() {
+  const d = draft, [lo, hi] = CUSTOM_LIMITS[d.rule];
+  d.target = Math.min(hi, Math.max(lo, d.target));
+  const step = (key, label, val, shown = val) => `<div class="ed-step"><span>${label}</span><button data-dec="${key}" aria-label="−">−</button><b>${shown}</b><button data-inc="${key}" aria-label="+">+</button></div>`;
+  const pcls = i => { const k = d.portals.findIndex(p => p.includes(i)); return k >= 0 ? ` portal p${k}` : i === portalFrom ? ' portal pend' : ''; };
+  const cellCls = v => v >= 6 ? ` st${v - 5}` : `${v % 3 ? ` ice${v % 3}` : ''}${v >= 3 ? ' lk' : ''}`;
+  openCard(`<span class="chi c${ruleChapter(d.rule)}">🛠️</span><h2>${t('ctorTitle')}</h2>
+    <p class="ed-label">${t('ctorRule')}</p>
+    <div class="seg ed-rules">${RULE_KEYS.map(r => `<button data-rule="${r}" class="${r === d.rule ? 'on' : ''}">${OP[r]}</button>`).join('')}</div>
+    <p class="tip small">${ruleText(d.rule, d.target)}</p>
+    ${step('target', t('ctorTarget'), d.target)}${step('moves', t('ctorMoves'), d.moves)}
+    <p class="ed-label">${t('ctorGoals')}</p>
+    ${step('score', t('ctorScore'), d.score, d.score ? fmt(d.score) : t('off'))}
+    ${step('dv', t('ctorDigit'), d.dv, d.dv || t('off'))}${d.dv ? step('dc', t('ctorCount'), d.dc) : ''}
+    ${step('gems', t('ctorGems'), d.gems, d.gems || t('off'))}${step('bombs', t('ctorBombs'), d.bombs, d.bombs || t('off'))}
+    <p class="ed-label">${t('ctorBoard')}</p>
+    <div class="ed-brushes">${BRUSHES.map(([id, v]) => `<button data-brush="${v}" class="b-${id}${v === brush ? ' on' : ''}">${t('brush.' + id)}</button>`).join('')}</div>
+    <div class="ed-grid">${d.cells.map((v, i) => `<button data-i="${i}" class="ed-cell${cellCls(v)}${pcls(i)}" aria-label="${Math.floor(i / N) + 1}-${i % N + 1}"></button>`).join('')}</div>
+    <p class="auth-err" hidden></p>
+    <div class="actions"><button class="btn" data-play>${t('ctorPlay')}</button>
+      <div class="row"><button class="btn ghost" data-share>${t('share')}</button><button class="btn ghost" data-code>${t('ctorCode')}</button></div>
+      <div class="row"><button class="btn ghost" data-clear>${t('ctorClear')}</button><button class="btn ghost" data-close>${t('done')}</button></div></div>`, card => {
+    const redraw = () => { const y = $('#card').scrollTop; keepDraft(); ctorCard(); $('#card').scrollTop = y; };
+    const LIM = { target: [lo, hi, 1], moves: [5, 60, 1], score: [0, 25000, 500], dv: [0, 9, 1], dc: [1, 40, 1], gems: [0, 5, 1], bombs: [0, 3, 1] };
+    card.querySelectorAll('[data-rule]').forEach(b => b.onclick = () => { d.rule = b.dataset.rule; d.target = Math.round((CUSTOM_LIMITS[d.rule][0] + CUSTOM_LIMITS[d.rule][1]) / 2); redraw(); });
+    card.querySelectorAll('[data-dec],[data-inc]').forEach(b => b.onclick = () => {
+      const k = b.dataset.dec || b.dataset.inc, [a, z, s] = LIM[k];
+      d[k] = Math.min(z, Math.max(a, d[k] + (b.dataset.dec ? -s : s)));
+      redraw();
+    });
+    card.querySelectorAll('[data-brush]').forEach(b => b.onclick = () => { brush = +b.dataset.brush; portalFrom = -1; redraw(); });
+    card.querySelectorAll('[data-i]').forEach(b => b.onclick = () => {
+      const i = +b.dataset.i, k = d.portals.findIndex(p => p.includes(i));
+      if (brush === -1) {
+        if (k >= 0) d.portals.splice(k, 1);
+        else if (portalFrom === i) portalFrom = -1;
+        else if (portalFrom >= 0) { d.portals.push([portalFrom, i]); d.cells[portalFrom] = d.cells[portalFrom] >= 6 ? 0 : d.cells[portalFrom]; d.cells[i] = d.cells[i] >= 6 ? 0 : d.cells[i]; portalFrom = -1; }
+        else if (d.portals.length >= 3) return toast(t('portalsMax'));
+        else portalFrom = i;
+      } else {
+        if (brush >= 6 && k >= 0) d.portals.splice(k, 1);          // a stone cannot stand on a portal
+        d.cells[i] = d.cells[i] === brush ? 0 : brush;
+      }
+      redraw();
+    });
+    const err = card.querySelector('.auth-err');
+    const ready = () => {
+      const code = encodeLevel(draftLevel());
+      if (decodeLevel(code)) return code;
+      err.textContent = t('ctorNoGoal'); err.hidden = false; return null;
+    };
+    card.querySelector('[data-play]').onclick = () => { const c = ready(); if (c) { closeCard(); playCustom(c); } };
+    card.querySelector('[data-share]').onclick = () => { const c = ready(); if (c) { customCode = c; share('ctor'); } };
+    card.querySelector('[data-code]').onclick = codeCard;
+    card.querySelector('[data-clear]').onclick = () => { draft = newDraft(); portalFrom = -1; keepDraft(); ctorCard(); };
+    card.querySelector('[data-close]').onclick = closeCard;
+  });
+}
+function codeCard() {
+  openCard(`<span class="chi c0">🔑</span><h2>${t('ctorCode')}</h2><p class="tip">${t('ctorCodeText')}</p>
+    <form class="auth" novalidate><input name="code" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${t('ctorCodePh')}">
+    <p class="auth-err" hidden></p><button class="btn" type="submit">${t('ctorPlay')}</button></form>
+    <div class="actions"><div class="row"><button class="btn ghost" data-edit>${t('ctorEditCode')}</button><button class="btn ghost" data-close>${t('cancel')}</button></div></div>`, card => {
+    const f = card.querySelector('form'), err = card.querySelector('.auth-err');
+    const read = () => { const L = decodeLevel(f.code.value); if (!L) { err.textContent = t('ctorBadCode'); err.hidden = false; } return L; };
+    f.onsubmit = e => { e.preventDefault(); if (read()) { closeCard(); playCustom(f.code.value); } };
+    card.querySelector('[data-edit]').onclick = () => { const L = read(); if (L) { draft = draftFrom(L); keepDraft(); ctorCard(); } };
+    card.querySelector('[data-close]').onclick = closeCard;
+  });
+}
+// a link with a level (…/#lvl=CODE) opens it
+function readLevelLink() {
+  const m = /^#lvl=([\w-]+)$/.exec(location.hash);
+  if (!m) return;
+  history.replaceState(null, '', location.pathname + location.search);
+  const L = decodeLevel(m[1]);
+  if (!L) return toast(t('ctorBadCode'), true);
+  openCard(`<span class="chi c${L.chapter}">🎁</span><p class="kicker">${t('customKicker')}</p><h2>${t('friendLvl')}</h2>
+    <p>${t('friendLvlText')}</p>
+    <div class="rule-box"><div class="target"><i>${OP[L.rule]}</i><b>${L.target}</b></div><span>${ruleText(L.rule, L.target)}</span></div>
+    <div class="actions"><button class="btn" data-accept>${t('ctorPlay')}</button><button class="btn ghost" data-close>${t('notNow')}</button></div>`, card => {
+    card.querySelector('[data-accept]').onclick = () => { closeCard(); playCustom(m[1]); };
+    card.querySelector('[data-close]').onclick = closeCard;
+  });
+}
+function customWin() {
+  const s = game.stars();
+  sfx.win?.(); confetti();
+  openCard(`<span class="chi c${level.chapter}">🛠️</span><p class="kicker">${t('customLvl')}</p><h2>${t('customWon')}</h2>${starsHtml(s)}
+    <div class="stats"><div><small>${t('points')}</small><b>${game.score}</b></div><div><small>${t('movesStat')}</small><b>${game.moves}</b></div></div>
+    <p class="tip small">${t('customNoPrize')}</p>
+    <div class="actions"><button class="btn" data-share>${t('share')}</button>
+      <div class="row"><button class="btn ghost" data-again>${t('again')}</button><button class="btn ghost" data-edit>${t('ctorEdit')}</button></div>
+      <button class="btn ghost" data-menu>${t('toMenu')}</button></div>`, card => {
+    card.querySelector('[data-share]').onclick = () => share('custom');
+    card.querySelector('[data-again]').onclick = () => { closeCard(); again(); };
+    card.querySelector('[data-edit]').onclick = () => { draft = draftFrom(level); keepDraft(); ctorCard(); };
+    card.querySelector('[data-menu]').onclick = () => { closeCard(); menu(); };
+  });
+}
+
 // ---------- sharing and friend challenges ----------
 const starsTxt = s => '⭐'.repeat(s);
 function shareText(kind) {
   if (kind === 'marathon') return t('shareMarathon', save.marathon, SITE);
   if (kind === 'endless') return t('shareEndless', save.endless, SITE);
+  if (kind === 'ctor') return t('shareCustom', `${SITE}/#lvl=${customCode}`);
+  if (kind === 'custom') return t('shareCustomWon', starsTxt(game.stars()), game.score, `${SITE}/#lvl=${customCode}`);
   const url = `${SITE}/?c=${level.n}-${seed}-${game.score}`;
   if (kind === 'daily') { const [, m, d] = today().split('-'); return t('shareDaily', `${d}.${m}`, starsTxt(game.stars()), game.score, save.streak.count, url); }
   return t('shareLevel', level.n, starsTxt(game.stars()), game.score, url);
@@ -1283,8 +1413,9 @@ function endlessEnd() {
 const starsHtml = s => `<div class="big-stars">${[1, 2, 3].map(i => `<span class="${i <= s ? 'on' : ''}">★</span>`).join('')}</div>`;
 function win() {
   snap = null; updateHud();
-  save.stats.levelsWon++;
   vibrate('win');
+  if (mode === 'custom') return customWin();   // a player's level gives no stars, coins or league points
+  save.stats.levelsWon++;
   if (mode === 'daily') return dailyWin();
   const s = game.stars(), n = level.n;
   const first = !starsOf(n);
@@ -1373,7 +1504,7 @@ function lose() {
   sfx.lose(); vibrate('lose');
   const boom = game.boom;
   const list = game.goals().map(g => `<li class="${g.done ? 'done' : 'miss'}">${goalIcon(g)}<span>${goalText(g, true).replace(/\s\(\d+\)$/, '')}${g.done ? ' ✓' : ` — ${g.left !== undefined ? t('leftN', g.left) : t('ofN', g.have, g.need)}`}</span></li>`).join('');
-  openCard(`<p class="kicker">${mode === 'daily' ? t('daily') : t('levelN', level.n)}</p>
+  openCard(`<p class="kicker">${mode === 'daily' ? t('daily') : mode === 'custom' ? t('customLvl') : t('levelN', level.n)}</p>
     <h2>${boom ? t('boomTitle') : t('outOfMoves')}</h2>
     <p>${boom ? t('boomText') : t('almost')}</p>
     <ul>${list}</ul>
@@ -1381,10 +1512,10 @@ function lose() {
     <p class="tip">${t('loseTip')}</p>
     <div class="actions">
       <button class="btn" data-again>${t('again')}</button>
-      <button class="btn ghost" data-map>${mode === 'daily' ? t('toMenu') : t('toLevels')}</button>
+      <button class="btn ghost" data-map>${mode === 'daily' ? t('toMenu') : mode === 'custom' ? t('ctorEdit') : t('toLevels')}</button>
     </div>`, card => {
     card.querySelector('[data-again]').onclick = () => { closeCard(); again(); };
-    card.querySelector('[data-map]').onclick = () => { closeCard(); mode === 'daily' ? menu() : map(); };
+    card.querySelector('[data-map]').onclick = () => { if (mode === 'custom') { draft = draftFrom(level); keepDraft(); return ctorCard(); } closeCard(); mode === 'daily' ? menu() : map(); };
   });
 }
 
@@ -1440,6 +1571,7 @@ $('#achs').onclick = achCard;
 $('#shop').onclick = shopCard;
 $('#league').onclick = () => leagueCard();
 $('#stats').onclick = statsCard;
+$('#ctor').onclick = () => ctorCard();
 $('#lb').onclick = () => lbCard();
 $('#settings-m').onclick = settingsCard;
 $('#settings').onclick = () => { if (!busy) settingsCard(); };
@@ -1486,3 +1618,5 @@ applyLang();
 checkAch(true);                                         // old progress unlocks its achievements without a burst of toasts
 menu();
 readChallenge();
+readLevelLink();
+window.addEventListener('hashchange', readLevelLink);
