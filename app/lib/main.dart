@@ -176,7 +176,7 @@ class _MenuScreenState extends State<MenuScreen> with SingleTickerProviderStateM
                       child: Text(tr('★ $total из ${levels.length * 3}', '★ $total of ${levels.length * 3}'), style: nunito(16, weight: 900, color: starInk(th))),
                     ),
                   const SizedBox(height: 14),
-                  Text(tr('11 глав · 110 уровней · замки, лесенки, часовые бомбы', '11 chapters · 110 levels · locks, ladders, time bombs'), textAlign: TextAlign.center, style: nunito(14, weight: 600, color: onBg(th, th.muted))),
+                  Text(tr('15 глав · 150 уровней · порталы, зеркала, часовые бомбы', '15 chapters · 150 levels · portals, mirrors, time bombs'), textAlign: TextAlign.center, style: nunito(14, weight: 600, color: onBg(th, th.muted))),
                 ]),
               ),
             ),

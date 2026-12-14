@@ -251,6 +251,19 @@ class ChapterIcon extends StatelessWidget {
         inner = Text('123', style: nunito(size * .26, weight: 900, color: fg));
       case 9:
         inner = Text('±', style: nunito(size * .5, weight: 900, color: fg));
+      case 11:
+        inner = Text(':', style: nunito(size * .55, weight: 900, color: fg));
+      case 12:
+        inner = Container(
+            width: size * .46,
+            height: size * .46,
+            decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 3)),
+            alignment: Alignment.center,
+            child: Container(width: size * .14, height: size * .14, decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle)));
+      case 13:
+        inner = Text('⇆', style: nunito(size * .42, weight: 900, color: fg));
+      case 14:
+        inner = Icon(Icons.workspace_premium_rounded, color: Colors.white, size: size * .55);
       case 8:
         inner = Container(
             width: size * .46,
@@ -475,7 +488,18 @@ const demoTexts = [
   ('Счётчик на плитке уменьшается каждый ход. Возьмите её в цепочку до нуля — иначе взрыв и поражение.', 'The counter on a tile goes down every move. Take it into a chain before zero — or it explodes and you lose.'),
   ('Знаки чередуются: первую цифру прибавляем, вторую вычитаем, третью снова прибавляем. Минимум 3 плитки.', 'The signs alternate: add the first digit, subtract the second, add the third again. At least 3 tiles.'),
   ('Всё сразу: правило меняется от уровня к уровню, на поле лёд, камни, замки, бомбы и кристаллы.', 'Everything at once: the rule changes from level to level, with ice, stones, locks, bombs and gems on the board.'),
+  ('Первую цифру делим на вторую, результат — на третью, и всё без остатка. Начинайте цепочку с большой цифры.', 'Divide the first digit by the second, the result by the third, all with no remainder. Start the chain from a big digit.'),
+  ('Плитки на двух порталах одного цвета — соседи. Цепочка может уйти в портал и выйти с другой стороны поля.', 'Tiles on the two portals of one colour are neighbours. A chain can go into a portal and come out on the other side of the board.'),
+  ('Цепочка читается одинаково слева направо и справа налево, а сумма её цифр равна цели. Минимум 3 плитки.', 'The chain reads the same left to right and right to left, and its digits add up to the target. At least 3 tiles.'),
+  ('Правило меняется от уровня к уровню: деление, зеркало, сумма с порталами и плюс-минус.', 'The rule changes from level to level: division, mirror, sum with portals and plus-minus.'),
 ];
+
+// a tile with a portal ring around it, for the rules cards
+Widget _portal(int v) => Container(
+      padding: const EdgeInsets.all(2),
+      decoration: BoxDecoration(borderRadius: BorderRadius.circular(13), border: Border.all(color: portalColors[0], width: 3)),
+      child: MiniTile(v, on: true),
+    );
 
 List<List<Widget>> demoRows(int ci, Color muted) {
   final okMark = _sym('✓', ok), no = _sym('✗', acc);
@@ -495,6 +519,19 @@ List<List<Widget>> demoRows(int ci, Color muted) {
       ],
     8 => [[const MiniTile(5, timer: true), s('→'), const MiniTile(5, timer: true, t1: true)]],
     9 => [[const MiniTile(7, on: true), s('−'), const MiniTile(2, on: true), s('+'), const MiniTile(4, on: true), s('='), _sym('9 ✓', ok)]],
+    11 => [
+        [const MiniTile(8, on: true), s(':'), const MiniTile(2, on: true), s(':'), const MiniTile(2, on: true), s('='), _sym('2 ✓', ok)],
+        [const MiniTile(2), s(':'), const MiniTile(8), no],
+      ],
+    12 => [[_portal(4), s('⇢'), _portal(6), s('='), _sym('10 ✓', ok)]],
+    13 => [
+        [const MiniTile(3, on: true), const MiniTile(5, on: true), const MiniTile(3, on: true), _sym('11 ✓', ok)],
+        [const MiniTile(3), const MiniTile(5), const MiniTile(4), no],
+      ],
+    14 => [
+        [const MiniTile(8, on: true), s(':'), const MiniTile(4, on: true), s('·'), const MiniTile(3, on: true), const MiniTile(6, on: true), const MiniTile(3, on: true)],
+        [_portal(5), const MiniTile(2, ice: true), const MiniTile(5, timer: true)],
+      ],
     _ => [[const MiniTile(2, ice: true), _stone(), const MiniTile(3, lock: true), const MiniTile(5, timer: true), _gem()]],
   };
 }

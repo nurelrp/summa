@@ -790,3 +790,36 @@ html[data-look="bright"] .lv.lock { background: transparent; box-shadow: inset 0
 html[data-look="bright"] .progress { background: var(--bg); }
 html[data-look="bright"] .seg button.on { box-shadow: var(--soft-s); }
 @media (prefers-reduced-motion: reduce) { html[data-look="bright"] .blob { animation: none; } }
+
+/* ---------- chapters 12–15: division, portals, mirror, trial ---------- */
+.chi.c11 { background: #65a30d; box-shadow: 0 4px 0 #4a7a08; font-size: 1.5em; }
+.chi.c12 { background: #0891b2; box-shadow: 0 4px 0 #066a83; font-size: 1.3em; }
+.chi.c13 { background: #c026d3; box-shadow: 0 4px 0 #921ca0; font-size: 1.25em; }
+.chi.c14 { background: #b45309; box-shadow: 0 4px 0 #833c06; font-size: 1.2em; }
+html[data-theme="11"], .chapter.ch11, html[data-theme="12"], .chapter.ch12, html[data-theme="13"], .chapter.ch13, html[data-theme="14"], .chapter.ch14 {
+  --bg: color-mix(in srgb, var(--tint) 7%, #fff); --line: color-mix(in srgb, var(--tint) 16%, #fff); --line2: color-mix(in srgb, var(--tint) 26%, #fff);
+  --frame: color-mix(in srgb, var(--tint) 45%, #fff); --frame-d: color-mix(in srgb, var(--tint) 80%, #000);
+}
+html[data-theme="11"], .chapter.ch11 {
+  --tint: #65a30d;
+  --pat: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='56'%3E%3Cg fill='%2365a30d' fill-opacity='.2'%3E%3Ccircle cx='20' cy='20' r='3.5'/%3E%3Ccircle cx='20' cy='32' r='3.5'/%3E%3C/g%3E%3C/svg%3E");
+}
+html[data-theme="12"], .chapter.ch12 {
+  --tint: #0891b2;
+  --pat: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64'%3E%3Cg fill='none' stroke='%230891b2' stroke-opacity='.18' stroke-width='3'%3E%3Ccircle cx='20' cy='20' r='9'/%3E%3Ccircle cx='20' cy='20' r='3'/%3E%3C/g%3E%3C/svg%3E");
+}
+html[data-theme="12"] .board::before { border-style: double; border-width: 6px; }
+html[data-theme="13"], .chapter.ch13 {
+  --tint: #c026d3;
+  --pat: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='60'%3E%3Cpath d='M30 8v44' stroke='%23c026d3' stroke-opacity='.16' stroke-width='3' stroke-dasharray='4 5'/%3E%3Cpath d='M22 22l-8 8 8 8M38 22l8 8-8 8' fill='none' stroke='%23c026d3' stroke-opacity='.16' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E");
+}
+html[data-theme="13"] .board::before { border-radius: 30px 30px 30px 30px; }
+html[data-theme="14"], .chapter.ch14 {
+  --tint: #b45309;
+  --pat: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64'%3E%3Cpath d='M14 26l5-10 5 7 5-7 5 10z' fill='%23b45309' fill-opacity='.16'/%3E%3C/svg%3E");
+}
+/* portals: the two cells of a pair share a colour ring */
+.cell.portal { position: relative; --pc: #7c3aed; box-shadow: inset 0 0 0 3px var(--pc), inset 0 0 0 7px color-mix(in srgb, var(--pc) 22%, transparent); background: radial-gradient(circle, color-mix(in srgb, var(--pc) 22%, transparent) 30%, transparent 72%); }
+.cell.portal.p1 { --pc: #f59e0b; } .cell.portal.p2 { --pc: #10b981; }
+.cell.portal.ice1, .cell.portal.ice2 { box-shadow: inset 0 0 0 3px var(--pc), inset 0 0 0 6px #8fd3ff; }
+.mt.portal { box-shadow: inset 0 0 0 3px #7c3aed; background: radial-gradient(circle, rgba(124, 58, 237, .22) 30%, transparent 72%); }

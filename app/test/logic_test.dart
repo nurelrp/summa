@@ -27,7 +27,7 @@ void main() {
     }
   });
 
-  test('all 110 levels match the web version', () {
+  test('all levels match the web version', () {
     final js = fx['levels'] as List;
     expect(levels.length, js.length);
     for (var i = 0; i < js.length; i++) {
@@ -42,6 +42,7 @@ void main() {
       expect(grid(l.ice), j['ice'], reason: '$where ice');
       expect(grid(l.stones), j['stones'], reason: '$where stones');
       expect(grid(l.locks), j['locks'], reason: '$where locks');
+      expect(l.portals?.map((p) => p.join(',')).join(';'), j['portals'], reason: '$where portals');
       expect(l.goals.score, g['score'], reason: '$where score');
       expect(l.goals.gems, g['gems'], reason: '$where gems');
       expect(l.goals.timers, g['timers'], reason: '$where timers');

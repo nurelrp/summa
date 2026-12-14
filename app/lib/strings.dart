@@ -33,7 +33,7 @@ String grouped(int n) {
   return out.toString();
 }
 
-const _chNamesEn = ['Sum', 'Ice', 'Stones', 'Product', 'Gems', 'Multiple', 'Locks', 'Ladder', 'Time bombs', 'Plus-minus', 'Finale'];
+const _chNamesEn = ['Sum', 'Ice', 'Stones', 'Product', 'Gems', 'Multiple', 'Locks', 'Ladder', 'Time bombs', 'Plus-minus', 'Finale', 'Division', 'Portals', 'Mirror', 'Trial'];
 const _chAboutEn = [
   'Connect neighbouring tiles, diagonals included, so that the digits add up exactly to the target.',
   'Some tiles sit on ice. It cracks when the tile above it leaves in a chain. Thick ice has to be cracked twice.',
@@ -46,13 +46,17 @@ const _chAboutEn = [
   'Some tiles have a ticking counter. It goes down every move. Clear the tile in a chain before it reaches zero — or the bomb explodes and the level is lost.',
   'A new rule: the signs alternate — the first digit is added, the second subtracted, the third added again. For example, 7 − 2 + 4 = 9. At least three tiles.',
   'All the rules and all the mechanics together: sum, product, multiple and ladder, ice, stones, locks, bombs and gems. The hardest levels of the game.',
+  'A new rule: the first digit of the chain is divided by the next ones in turn, each time with no remainder. For example, 8 : 2 : 2 = 2. Start from a big digit.',
+  'Portals have appeared on the board. Tiles on the two portals of one colour count as neighbours: a chain can jump from one edge of the board to the other.',
+  'A new rule: the digits of the chain read the same from both ends, like 3-5-3 or 2-4-4-2, and add up to the target. At least three tiles.',
+  'Division, mirror, portals and plus-minus mixed with ice, stones, locks, bombs and gems. The last trial of the game.',
 ];
 
 String chName(int ci) => isEn ? _chNamesEn[ci] : chapters[ci].name;
 String chAbout(int ci) => isEn ? _chAboutEn[ci] : chapters[ci].about;
 
 String ruleName(Rule r) => isEn
-    ? switch (r) { Rule.sum => 'Sum', Rule.prod => 'Product', Rule.mult => 'Multiple', Rule.ladder => 'Ladder', Rule.alt => 'Plus-minus' }
+    ? switch (r) { Rule.sum => 'Sum', Rule.prod => 'Product', Rule.mult => 'Multiple', Rule.ladder => 'Ladder', Rule.alt => 'Plus-minus', Rule.div => 'Division', Rule.mirror => 'Mirror' }
     : rules[r]!.name;
 
 String ruleText(Rule r, int t) => isEn
@@ -62,6 +66,8 @@ String ruleText(Rule r, int t) => isEn
         Rule.mult => 'The sum of a chain of 3+ tiles must divide by $t',
         Rule.ladder => 'The digits go one step at a time: 3-4-5 or 8-7-6. At least $t tiles',
         Rule.alt => 'The signs alternate: the first digit plus, the second minus, the third plus… The result must be exactly $t',
+        Rule.div => 'The first digit is divided by the next ones in turn, with no remainder — the result must be exactly $t',
+        Rule.mirror => 'The digits read the same from both ends (3-5-3, 2-4-4-2), and they add up to exactly $t',
       }
     : rules[r]!.text(t);
 
@@ -72,6 +78,8 @@ String ruleDesc(Rule r, int t) => isEn
         Rule.mult => 'sum of 3+ tiles, no remainder',
         Rule.ladder => 'digits in a row, $t+ tiles',
         Rule.alt => 'plus, minus, plus…',
+        Rule.div => 'divide in turn, no remainder',
+        Rule.mirror => 'the same from both ends',
       }
     : r == Rule.alt
         ? 'плюс, минус, плюс…'

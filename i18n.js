@@ -31,6 +31,10 @@ const CH_EN = [
   ['Time bombs', 'Some tiles have a ticking counter. It goes down every move. Take the tile into a chain before zero — or the bomb goes off and the level is lost.'],
   ['Plus-minus', 'A new rule: the signs in the chain alternate — the first digit is plus, the second minus, the third plus again. For example, 7 − 2 + 4 = 9. At least three tiles.'],
   ['Finale', 'Every rule and every mechanic together: sum, product, multiple and ladder, ice, stones, locks, bombs and gems. The hardest levels of the game.'],
+  ['Division', 'A new rule: the first digit of the chain is divided by the next ones in turn, each time with no remainder. For example, 8 : 2 : 2 = 2. Start from a big digit.'],
+  ['Portals', 'Portals have appeared on the board. Tiles on the two portals of one colour count as neighbours: a chain can jump from one edge of the board to the other.'],
+  ['Mirror', 'A new rule: the digits of the chain read the same from both ends, like 3-5-3 or 2-4-4-2, and add up to the target. At least three tiles.'],
+  ['Trial', 'Division, mirror, portals and plus-minus mixed with ice, stones, locks, bombs and gems. The last trial of the game.'],
 ];
 export const chName = ci => (cur === 'en' ? CH_EN[ci][0] : CHAPTERS[ci].name);
 export const chAbout = ci => (cur === 'en' ? CH_EN[ci][1] : CHAPTERS[ci].about);
@@ -40,19 +44,21 @@ const RULE_EN = {
   mult: t => `The sum of a chain of 3+ tiles must divide by ${t}`,
   ladder: t => `Digits go one step at a time: 3-4-5 or 8-7-6. At least ${t} tiles`,
   alt: t => `Signs alternate: the first digit plus, the second minus, the third plus… You need exactly ${t}`,
+  div: t => `The first digit is divided by the next ones in turn, with no remainder — you need exactly ${t}`,
+  mirror: t => `The digits read the same from both ends (3-5-3, 2-4-4-2) and add up to exactly ${t}`,
 };
 export const ruleText = (rule, t) => (cur === 'en' ? RULE_EN[rule](t) : RULES[rule].text(t));
 
 const S = {
   ru: {
     docTitle: 'Numo — головоломка с цифрами',
-    docDesc: 'Соединяйте цифры в цепочки: сумма, произведение, кратность, лесенка и плюс-минус. 110 уровней: лёд, камни, замки, часовые бомбы, марафон, бесконечная игра и задача дня.',
+    docDesc: 'Соединяйте цифры в цепочки: сумма, произведение, кратность, лесенка, плюс-минус, деление и зеркало. 150 уровней: лёд, камни, замки, порталы, часовые бомбы, марафон, бесконечная игра и задача дня.',
     name: 'Numo',
     tagline: 'Головоломка, где цифры складываются в цепочки',
     play: 'Играть', cont: 'Продолжить',
     daily: 'Задача дня', marathon: 'Марафон', endless: 'Бесконечная игра',
     apk: 'Скачать для Android (.apk)', install: 'Установить на телефон',
-    credits: '11 глав · 110 уровней · замки, лесенки, часовые бомбы',
+    credits: '15 глав · 150 уровней · порталы, зеркала, часовые бомбы',
     toMenu: 'В меню', levels: 'Уровни', toLevels: 'К уровням', points: 'Очки', movesLeft: 'Осталось ходов', goalsAria: 'Цели уровня',
     hint: 'Подсказка', hammer: 'Молоток', hammerTitle: 'Молоток: разбить одну плитку', shuffle: 'Перемешать', shuffleTitle: 'Перемешать цифры',
     rules: 'Правила', undo: 'Отменить ход', settings: 'Настройки', restart: 'Заново',
@@ -67,10 +73,12 @@ const S = {
     movesUnit: n => pl(n, 'ход', 'хода', 'ходов'), stage: n => `этап ${n}`,
     ruleTitle: {
       sum: t => `Сумма = ${t}`, prod: t => `Произведение = ${t}`, mult: t => `Кратно ${t}`, ladder: t => `Лесенка из ${t}+`, alt: t => `Плюс-минус = ${t}`,
+      div: t => `Деление = ${t}`, mirror: t => `Зеркало = ${t}`,
     },
     ruleDesc: {
       sum: () => 'сложите цифры цепочки', prod: () => 'перемножьте цифры цепочки', mult: () => 'сумма 3+ плиток без остатка',
       ladder: t => `цифры подряд, от ${t} плиток`, alt: () => 'плюс, минус, плюс…',
+      div: () => 'делите по очереди без остатка', mirror: () => 'одинаково с обеих сторон',
     },
     rem: n => `ост. ${n}`, divides: 'делится', ofPlus: t => `из ${t}+`,
     recPill: n => `рекорд ${fmt(n)}`, recTitle: 'Рекорд', chainsPill: n => `цепочек: ${n}`,
@@ -84,7 +92,9 @@ const S = {
     needMin: n => `Нужно минимум ${n} ${pl(n, 'плитка', 'плитки', 'плиток')}`,
     badLadder: 'Цифры должны идти подряд: 3-4-5 или 7-6-5',
     badSum: (v, t) => `Сумма ${v}, а нужно ${t}`, badProd: (v, t) => `Произведение ${v}, а нужно ${t}`,
-    badAlt: (v, t) => `Плюс-минус: получилось ${v}, а нужно ${t}`, badMult: (v, t) => `${v} не делится на ${t}`,
+    badAlt: (v, t) => `Плюс-минус: получилось ${v}, а нужно ${t}`,
+    badDiv: (v, t) => `Получилось ${v}, а нужно ${t}`, badDivRem: 'Делится с остатком — начните с большой цифры',
+    badMirror: 'Цепочка должна читаться одинаково с обеих сторон: 3-5-3', badMult: (v, t) => `${v} не делится на ${t}`,
     combo: ['', '', '', '', 'Хорошо!', 'Отлично!', 'Супер!', 'Невероятно!'], chainReaction: 'Цепная реакция!', boom: 'Бабах!',
     gemsDown: n => (n > 1 ? 'Кристаллы на дне!' : 'Кристалл на дне!'), bombReady: 'Бомба готова!', reshuffled: 'Ходов не было — перемешали',
     locksOpened: n => (n > 1 ? `Открыто замков: ${n}` : 'Замок открыт!'), defusedT: n => (n > 1 ? 'Бомбы обезврежены!' : 'Бомба обезврежена!'),
@@ -151,6 +161,10 @@ const S = {
       'Счётчик на плитке уменьшается каждый ход. Возьмите её в цепочку до нуля — иначе взрыв и поражение.',
       'Знаки чередуются: первую цифру прибавляем, вторую вычитаем, третью снова прибавляем. Минимум 3 плитки.',
       'Всё сразу: правило меняется от уровня к уровню, на поле лёд, камни, замки, бомбы и кристаллы.',
+      'Первую цифру делим на вторую, результат — на третью, и всё без остатка. Начинайте цепочку с большой цифры.',
+      'Плитки на двух порталах одного цвета — соседи. Цепочка может уйти в портал и выйти с другой стороны поля.',
+      'Цепочка читается одинаково слева направо и справа налево, а сумма её цифр равна цели. Минимум 3 плитки.',
+      'Правило меняется от уровня к уровню: деление, зеркало, сумма с порталами и плюс-минус.',
     ],
     tasks: {
       chain6: 'Соберите цепочку из 6+ плиток', bombs: 'Взорвите 3 бомбы', levels: 'Пройдите 2 уровня', stars3: 'Пройдите уровень на 3 звезды',
@@ -160,8 +174,8 @@ const S = {
     ach: {
       first_win: ['Первая победа', 'Пройти любой уровень'], stars3: ['Идеально', 'Пройти уровень на 3 звезды'],
       ch1: ['Ученик', 'Получить звёзды на всех уровнях главы 1'], ch5: ['Знаток', 'Получить звёзды на всех уровнях глав 1–5'],
-      all: ['Мастер', 'Пройти все 110 уровней'], chstars: ['Коллекционер', 'Собрать все 30 звёзд в любой главе'],
-      stars150: ['150 звёзд', 'Всего 150 звёзд'], stars330: ['Все звёзды', 'Все 330 звёзд'],
+      all: ['Мастер', 'Пройти все 150 уровней'], chstars: ['Коллекционер', 'Собрать все 30 звёзд в любой главе'],
+      stars150: ['150 звёзд', 'Всего 150 звёзд'], stars330: ['Все звёзды', 'Все 450 звёзд'],
       chain7: ['Длинная цепь', 'Цепочка из 7+ плиток'], chain10: ['Змея', 'Цепочка из 10+ плиток'],
       bomb1: ['Бабах!', 'Взорвать бомбу'], bombs50: ['Подрывник', 'Взорвать 50 бомб всего'],
       combo: ['Цепная реакция', 'Взорвать 2+ бомбы одним ходом'], x2: ['Удвоение', 'Цепочка с плиткой ×2'],
@@ -177,13 +191,13 @@ const S = {
 
   en: {
     docTitle: 'Numo — a number puzzle',
-    docDesc: 'Link digits into chains: sum, product, multiple, ladder and plus-minus. 110 levels: ice, stones, locks, time bombs, marathon, endless and a daily puzzle.',
+    docDesc: 'Link digits into chains: sum, product, multiple, ladder, plus-minus, division and mirror. 150 levels: ice, stones, locks, portals, time bombs, marathon, endless and a daily puzzle.',
     name: 'Numo',
     tagline: 'A puzzle where digits add up into chains',
     play: 'Play', cont: 'Continue',
     daily: 'Daily puzzle', marathon: 'Marathon', endless: 'Endless',
     apk: 'Download for Android (.apk)', install: 'Install on your phone',
-    credits: '11 chapters · 110 levels · locks, ladders, time bombs',
+    credits: '15 chapters · 150 levels · portals, mirrors, time bombs',
     toMenu: 'To menu', levels: 'Levels', toLevels: 'To levels', points: 'Points', movesLeft: 'Moves left', goalsAria: 'Level goals',
     hint: 'Hint', hammer: 'Hammer', hammerTitle: 'Hammer: break one tile', shuffle: 'Shuffle', shuffleTitle: 'Shuffle the digits',
     rules: 'Rules', undo: 'Undo', settings: 'Settings', restart: 'Restart',
@@ -198,10 +212,12 @@ const S = {
     movesUnit: n => en(n, 'move', 'moves'), stage: n => `stage ${n}`,
     ruleTitle: {
       sum: t => `Sum = ${t}`, prod: t => `Product = ${t}`, mult: t => `Multiple of ${t}`, ladder: t => `Ladder of ${t}+`, alt: t => `Plus-minus = ${t}`,
+      div: t => `Division = ${t}`, mirror: t => `Mirror = ${t}`,
     },
     ruleDesc: {
       sum: () => 'add up the chain', prod: () => 'multiply the chain', mult: () => 'sum of 3+ tiles, no remainder',
       ladder: t => `digits in a row, ${t}+ tiles`, alt: () => 'plus, minus, plus…',
+      div: () => 'divide in turn, no remainder', mirror: () => 'the same from both ends',
     },
     rem: n => `rem. ${n}`, divides: 'divides', ofPlus: t => `of ${t}+`,
     recPill: n => `best ${fmt(n)}`, recTitle: 'Best', chainsPill: n => `chains: ${n}`,
@@ -214,7 +230,9 @@ const S = {
     needMin: n => `At least ${n} tiles`,
     badLadder: 'Digits must go in a row: 3-4-5 or 7-6-5',
     badSum: (v, t) => `The sum is ${v}, the target is ${t}`, badProd: (v, t) => `The product is ${v}, the target is ${t}`,
-    badAlt: (v, t) => `Plus-minus: you got ${v}, the target is ${t}`, badMult: (v, t) => `${v} does not divide by ${t}`,
+    badAlt: (v, t) => `Plus-minus: you got ${v}, the target is ${t}`,
+    badDiv: (v, t) => `You got ${v}, the target is ${t}`, badDivRem: 'There is a remainder — start from a big digit',
+    badMirror: 'The chain must read the same from both ends: 3-5-3', badMult: (v, t) => `${v} does not divide by ${t}`,
     combo: ['', '', '', '', 'Good!', 'Great!', 'Super!', 'Incredible!'], chainReaction: 'Chain reaction!', boom: 'Boom!',
     gemsDown: n => (n > 1 ? 'Gems on the bottom!' : 'A gem on the bottom!'), bombReady: 'Bomb ready!', reshuffled: 'No moves left — shuffled',
     locksOpened: n => (n > 1 ? `Locks opened: ${n}` : 'Lock opened!'), defusedT: n => (n > 1 ? 'Bombs defused!' : 'Bomb defused!'),
@@ -280,6 +298,10 @@ const S = {
       'The counter on the tile goes down every move. Take it into a chain before zero — or it explodes and you lose.',
       'Signs alternate: add the first digit, subtract the second, add the third again. At least 3 tiles.',
       'Everything at once: the rule changes from level to level, with ice, stones, locks, bombs and gems on the board.',
+      'Divide the first digit by the second, the result by the third, all with no remainder. Start the chain from a big digit.',
+      'Tiles on the two portals of one colour are neighbours. A chain can go into a portal and come out on the other side of the board.',
+      'The chain reads the same left to right and right to left, and its digits add up to the target. At least 3 tiles.',
+      'The rule changes from level to level: division, mirror, sum with portals and plus-minus.',
     ],
     tasks: {
       chain6: 'Make a chain of 6+ tiles', bombs: 'Blow up 3 bombs', levels: 'Pass 2 levels', stars3: 'Pass a level with 3 stars',
@@ -289,8 +311,8 @@ const S = {
     ach: {
       first_win: ['First win', 'Pass any level'], stars3: ['Perfect', 'Pass a level with 3 stars'],
       ch1: ['Student', 'Get stars on every level of chapter 1'], ch5: ['Expert', 'Get stars on every level of chapters 1–5'],
-      all: ['Master', 'Pass all 110 levels'], chstars: ['Collector', 'Collect all 30 stars in any chapter'],
-      stars150: ['150 stars', '150 stars in total'], stars330: ['All the stars', 'All 330 stars'],
+      all: ['Master', 'Pass all 150 levels'], chstars: ['Collector', 'Collect all 30 stars in any chapter'],
+      stars150: ['150 stars', '150 stars in total'], stars330: ['All the stars', 'All 450 stars'],
       chain7: ['Long chain', 'A chain of 7+ tiles'], chain10: ['Snake', 'A chain of 10+ tiles'],
       bomb1: ['Boom!', 'Blow up a bomb'], bombs50: ['Demolisher', 'Blow up 50 bombs in total'],
       combo: ['Chain reaction', 'Blow up 2+ bombs in one move'], x2: ['Double', 'A chain with a ×2 tile'],

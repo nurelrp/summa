@@ -319,7 +319,7 @@ Widget introCard(BuildContext context, ChapterTheme th, Level l, Game g, {requir
 Widget rulesCard(BuildContext context, ChapterTheme th, int ci) {
   final l = levels.firstWhere((x) => x.chapter == ci);
   Widget tip(IconData i) => Container(width: 26, height: 26, decoration: BoxDecoration(color: th.card, borderRadius: BorderRadius.circular(8), border: Border.all(color: th.line, width: 2)), child: Icon(i, size: 15, color: th.ink));
-  final bombLen = l.rule == Rule.prod ? 4 : 5;
+  final bombLen = l.rule == Rule.prod || l.rule == Rule.div ? 4 : 5;
   return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
     _icon(ci),
     _kicker(tr('Глава ${ci + 1} · правила', 'Chapter ${ci + 1} · rules'), th),

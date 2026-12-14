@@ -1,5 +1,5 @@
 // Game rules of Numo, without any drawing. A faithful port of logic.js from the web version:
-// the same random numbers, the same 110 levels, the same mechanics.
+// the same random numbers, the same 150 levels, the same mechanics.
 
 const int N = 7; // the board is N×N
 
@@ -26,7 +26,7 @@ class Rng {
 Rng rng(int seed) => Rng(seed);
 
 // ---------- the rules a chain can follow ----------
-enum Rule { sum, prod, mult, ladder, alt }
+enum Rule { sum, prod, mult, ladder, alt, div, mirror }
 
 class RuleInfo {
   final String name, op;
@@ -41,6 +41,8 @@ final Map<Rule, RuleInfo> rules = {
   Rule.mult: RuleInfo('Кратность', '÷', 3, (t) => 'Сумма цепочки из 3+ плиток должна делиться на $t', (t) => 'сумма 3+ плиток без остатка'),
   Rule.ladder: RuleInfo('Лесенка', '↗', 3, (t) => 'Цифры идут подряд по одной: 3-4-5 или 8-7-6. Минимум $t плитки', (t) => 'цифры подряд, от $t плиток'),
   Rule.alt: RuleInfo('Плюс-минус', '±', 3, (t) => 'Знаки чередуются: первая цифра плюс, вторая минус, третья плюс… Должно получиться ровно $t', (t) => 'плюс, минус, плюс… от 3 плиток'),
+  Rule.div: RuleInfo('Деление', ':', 2, (t) => 'Первая цифра делится на следующие по очереди без остатка — должно получиться ровно $t', (t) => 'делите по очереди без остатка'),
+  Rule.mirror: RuleInfo('Зеркало', '⇆', 3, (t) => 'Цифры читаются одинаково с обеих сторон (3-5-3, 2-4-4-2), а сумма ровно $t', (t) => 'одинаково с обеих сторон'),
 };
 
 // the value of a chain under the alternating rule: 7 − 2 + 4 − 1 …
@@ -50,6 +52,24 @@ int altSum(List<int> vals) {
     a += i.isOdd ? -vals[i] : vals[i];
   }
   return a;
+}
+
+// the value of a chain under the division rule: 8 : 2 : 2 = 2; null once a step leaves a remainder
+int? divOf(List<int> vals) {
+  var a = vals[0];
+  for (var i = 1; i < vals.length; i++) {
+    if (a % vals[i] != 0) return null;
+    a ~/= vals[i];
+  }
+  return a;
+}
+
+// 3-5-3 and 2-4-4-2 read the same from both ends
+bool isMirror(List<int> vals) {
+  for (var i = 0; i < vals.length; i++) {
+    if (vals[i] != vals[vals.length - 1 - i]) return false;
+  }
+  return true;
 }
 
 String ruleTitle(Level l) => switch (l.rule) {
@@ -78,6 +98,21 @@ const chapters = [
   Chapter('Часовые бомбы', 'На некоторых плитках тикает счётчик. Каждый ход он уменьшается. Уберите плитку в цепочке до нуля — иначе бомба взорвётся и уровень проигран.'),
   Chapter('Плюс-минус', 'Новое правило: знаки в цепочке чередуются — первая цифра со знаком плюс, вторая с минусом, третья снова с плюсом. Например, 7 − 2 + 4 = 9. Минимум три плитки.'),
   Chapter('Финал', 'Все правила и все механики вместе: сумма, произведение, кратность и лесенка, лёд, камни, замки, бомбы и кристаллы. Самые сложные уровни игры.'),
+  Chapter('Деление', 'Новое правило: первая цифра цепочки делится на следующие по очереди, и каждый раз без остатка. Например, 8 : 2 : 2 = 2. Начинайте с большой цифры.'),
+  Chapter('Порталы', 'На поле появились порталы. Плитки на двух порталах одного цвета считаются соседними: цепочка может перепрыгнуть с одного края поля на другой.'),
+  Chapter('Зеркало', 'Новое правило: цифры цепочки читаются одинаково с обеих сторон, например 3-5-3 или 2-4-4-2, а их сумма равна цели. Минимум три плитки.'),
+  Chapter('Испытание', 'Деление, зеркало, порталы и плюс-минус вперемешку со льдом, камнями, замками, бомбами и кристаллами. Последнее испытание игры.'),
+];
+
+// pairs of portal cells (r1, c1, r2, c2): the tiles on the two cells of a pair are neighbours
+const portalSets = [
+  [[3, 0, 3, 6]],
+  [[0, 3, 6, 3]],
+  [[0, 0, 6, 6], [0, 6, 6, 0]],
+  [[1, 1, 5, 5], [1, 5, 5, 1]],
+  [[2, 0, 4, 6], [4, 0, 2, 6]],
+  [[3, 0, 3, 6], [0, 3, 6, 3]],
+  [[0, 1, 6, 5], [6, 1, 0, 5], [3, 0, 3, 6]],
 ];
 
 typedef Cell = bool Function(int r, int c);
@@ -126,6 +161,10 @@ const movesTable = [
   7, 5, 8, 7, 8, 13, 10, 12, 10, 12,
   5, 6, 8, 6, 4, 9, 8, 6, 12, 9,
   10, 14, 11, 11, 9, 11, 9, 18, 6, 16,
+  5, 7, 12, 10, 10, 11, 9, 10, 9, 18,
+  9, 7, 8, 11, 12, 12, 16, 16, 12, 9,
+  7, 17, 16, 9, 18, 14, 11, 19, 10, 8,
+  4, 6, 9, 6, 9, 23, 7, 10, 7, 16,
 ];
 int human(int m) => (m * 1.25).ceil() + 1;
 
@@ -144,6 +183,7 @@ class Level {
   int target = 10, moves, timer = 0;
   final goals = Goals();
   Grid? ice, stones, locks;
+  List<List<int>>? portals;
   bool marathon = false, endless = false;
   Level(this.n, this.chapter, this.k, this.moves);
 }
@@ -287,7 +327,7 @@ List<Level> buildLevels([List<int> moves = movesTable]) {
         Rule.prod => const [24, 36, 48][k % 3],
         Rule.mult => const [7, 9, 11][k % 3],
         Rule.ladder => 4,
-        Rule.alt => 6,
+        _ => 6,
       };
       L.ice = _grid((r, c) => _ice[k % _ice.length](r, c) ? (r % 6 != 0 && c % 6 != 0 && (r + c) % 2 == 0 ? 2 : 1) : 0);
       g.ice = true;
@@ -313,6 +353,96 @@ List<Level> buildLevels([List<int> moves = movesTable]) {
         if (L.ice != null) L.ice = _grid((r, c) => st[r][c] != 0 ? 0 : L.ice![r][c]);
         if (L.locks != null) L.locks = _grid((r, c) => st[r][c] != 0 ? 0 : L.locks![r][c]);
       }
+    } else if (ch == 11) {
+      // division: 8 : 2 : 2 …
+      L.rule = Rule.div;
+      L.target = const [2, 3, 2, 3, 2, 3, 2, 3, 2, 3][k];
+      if (k % 3 == 0) {
+        g.score = 500 + k * 60;
+      } else if (k % 3 == 1) {
+        final vs = const {2: [2, 4, 6], 3: [3, 6, 9], 4: [4, 8]}[L.target]!;
+        g.digit = (v: vs[(R() * vs.length).floor()], count: 6 + k ~/ 2);
+      } else {
+        L.ice = _grid((r, c) => _ice[k == 2 ? 2 : 0](r, c) ? 1 : 0);
+        g.ice = true;
+      }
+      if (k >= 5) {
+        final q = _stones[k % _stones.length];
+        L.stones = _grid((r, c) => q(r, c) ? 1 : 0);
+        g.stones = true;
+      }
+      if (k >= 8) {
+        final q = _locks[k % _locks.length];
+        L.locks = _grid((r, c) => q(r, c) ? 1 : 0);
+        g.locks = true;
+      }
+    } else if (ch == 12) {
+      // portals
+      L.target = 11 + k ~/ 2;
+      L.portals = portalSets[k % portalSets.length];
+      if (k % 2 == 0) {
+        L.ice = _grid((r, c) => _ice[(k + 1) % _ice.length](r, c) ? 1 : 0);
+        g.ice = true;
+      } else {
+        g.digit = (v: digit(), count: 8 + k ~/ 2);
+      }
+      if (k >= 3) g.score = 900 + k * 140;
+      if (k >= 5) {
+        final q = _locks[k % _locks.length];
+        L.locks = _grid((r, c) => q(r, c) ? 1 : 0);
+        g.locks = true;
+      }
+      if (k >= 7) g.gems = 2;
+    } else if (ch == 13) {
+      // mirror: 3-5-3
+      L.rule = Rule.mirror;
+      L.target = 10 + k ~/ 2;
+      if (k % 3 == 0) {
+        g.score = 900 + k * 130;
+      } else if (k % 3 == 1) {
+        L.ice = _grid((r, c) => _ice[(k + 2) % _ice.length](r, c) ? 1 : 0);
+        g.ice = true;
+      } else {
+        g.digit = (v: digit(), count: 7 + k ~/ 2);
+      }
+      if (k >= 4) {
+        final q = _stones[k % _stones.length];
+        L.stones = _grid((r, c) => q(r, c) ? 1 : 0);
+        g.stones = true;
+      }
+      if (k >= 7) {
+        g.timers = 3;
+        L.timer = 8;
+      }
+    } else if (ch == 14) {
+      // the trial: the new rules together
+      L.rule = const [Rule.div, Rule.mirror, Rule.sum, Rule.alt][k % 4];
+      L.target = switch (L.rule) {
+        Rule.div => const [2, 3, 2][k % 3],
+        Rule.mirror => 10 + k % 3,
+        Rule.sum => 13 + k ~/ 3,
+        _ => 5 + k % 3,
+      };
+      if (L.rule == Rule.sum || k % 2 == 1) L.portals = portalSets[k % portalSets.length];
+      // the new rules are hard enough on their own: a small patch of ice and one-hit stones
+      final easy = L.rule == Rule.div || L.rule == Rule.mirror, ip = easy ? _ice[0] : _ice[k % _ice.length];
+      L.ice = _grid((r, c) => ip(r, c) ? 1 : 0);
+      g.ice = true;
+      if (k % 2 == 0) {
+        final q = _stones[(k + 1) % _stones.length];
+        L.stones = _grid((r, c) => q(r, c) ? (easy ? 1 : 2) : 0);
+        g.stones = true;
+      }
+      if (k % 3 == 1 && L.rule == Rule.alt) {
+        final q = _locks[k % _locks.length];
+        L.locks = _grid((r, c) => q(r, c) ? 1 : 0);
+        g.locks = true;
+      }
+      if (k % 3 == 2) {
+        g.timers = 3;
+        L.timer = 7;
+      }
+      if (k >= 5 && k % 2 == 1) g.gems = 2;
     } else {
       L.rule = Rule.mult;
       L.target = _multTargets[k];
@@ -325,6 +455,18 @@ List<Level> buildLevels([List<int> moves = movesTable]) {
         L.ice = _grid((r, c) => L.stones![r][c] != 0 ? 0 : L.ice![r][c]);
       }
       if (k >= 3) g.gems = 1 + k ~/ 4;
+    }
+    if (ch >= 11) {
+      // portal cells hold no stones, and nothing sits under a stone
+      final st = L.stones;
+      if (st != null) {
+        for (final p in L.portals ?? const <List<int>>[]) {
+          st[p[0]][p[1]] = 0;
+          st[p[2]][p[3]] = 0;
+        }
+        if (L.ice != null) L.ice = _grid((r, c) => st[r][c] != 0 ? 0 : L.ice![r][c]);
+        if (L.locks != null) L.locks = _grid((r, c) => st[r][c] != 0 ? 0 : L.locks![r][c]);
+      }
     }
     out.add(L);
   }
@@ -396,7 +538,11 @@ const _weights = {
   Rule.mult: [0, 12, 12, 12, 12, 11, 11, 10, 10, 10],
   Rule.ladder: [0, 10, 11, 12, 12, 12, 12, 12, 11, 10],
   Rule.alt: [0, 12, 12, 12, 11, 11, 11, 11, 10, 9],
+  Rule.div: [0, 3, 14, 12, 12, 5, 12, 3, 12, 10],
+  Rule.mirror: [0, 14, 14, 13, 12, 11, 10, 9, 9, 8],
 };
+// can this digit be part of a division chain that gives t? (as the first digit, or dividing one)
+bool _divUseful(int v, int t) => v % t == 0 || [for (var f = 1; f <= 9; f++) f].any((f) => f % t == 0 && (f ~/ t) % v == 0);
 bool _free(Tile? t) => t != null && t.t == Kind.num && !t.lock;
 int _key(int r, int c) => r * N + c;
 bool _near8(P a, P b) => (a.r - b.r).abs() <= 1 && (a.c - b.c).abs() <= 1 && (a.r != b.r || a.c != b.c);
@@ -410,10 +556,15 @@ class Game {
   late List<List<Tile?>> board;
   bool _built = false;
   final _stuck = <int, int>{};
+  final link = <int, P>{}; // portal cell → its pair
 
   Game(this.L, [int? seed])
       : rand = rng(seed ?? DateTime.now().microsecondsSinceEpoch & 0x3fffffff),
         moves = L.moves {
+    for (final p in L.portals ?? const <List<int>>[]) {
+      link[_key(p[0], p[1])] = P(p[2], p[3]);
+      link[_key(p[2], p[3])] = P(p[0], p[1]);
+    }
     ice = _grid((r, c) => L.ice?[r][c] ?? 0);
     board = List.generate(N, (r) => List.generate(N, (c) {
           final hp = L.stones?[r][c] ?? 0;
@@ -456,6 +607,7 @@ class Game {
   Tile num() {
     var w = _weights[L.rule]!.map((x) => x.toDouble()).toList();
     if (L.rule == Rule.prod) w = [for (var v = 0; v < 10; v++) v > 0 && L.target % v != 0 ? w[v] * .15 : w[v]];
+    if (L.rule == Rule.div) w = [for (var v = 0; v < 10; v++) v > 0 && _divUseful(v, L.target) ? w[v] : w[v] * .15];
     if (_built) {
       final have = List.filled(10, 0);
       var all = 0;
@@ -544,8 +696,15 @@ class Game {
         return vals.fold(0, (a, b) => a + b) % t == 0;
       case Rule.alt:
         return altSum(vals) == t;
+      case Rule.div:
+        return divOf(vals) == t;
+      case Rule.mirror:
+        return isMirror(vals) && vals.fold(0, (a, b) => a + b) == t;
     }
   }
+
+  // two cells a chain can step between: next to each other, or the two cells of a portal
+  bool linked(P a, P b) => _near8(a, b) || link[_key(a.r, a.c)] == b;
 
   bool valid(List<P> path) {
     final seen = <int>{};
@@ -553,7 +712,7 @@ class Game {
       final p = path[i];
       if (p.r < 0 || p.c < 0 || p.r >= N || p.c >= N) return false;
       if (!_free(board[p.r][p.c]) || seen.contains(_key(p.r, p.c))) return false;
-      if (i > 0 && !_near8(path[i - 1], p)) return false;
+      if (i > 0 && !linked(path[i - 1], p)) return false;
       seen.add(_key(p.r, p.c));
     }
     return ruleOk([for (final p in path) board[p.r][p.c]!.v]);
@@ -563,6 +722,7 @@ class Game {
     final vals = [for (final p in path) board[p.r][p.c]!.v];
     if (L.rule == Rule.ladder) return vals.length;
     if (L.rule == Rule.alt) return altSum(vals);
+    if (L.rule == Rule.div) return divOf(vals) ?? -1; // -1: a step left a remainder
     return L.rule == Rule.prod ? vals.fold(1, (a, b) => a * b) : vals.fold(0, (a, b) => a + b);
   }
 
@@ -575,37 +735,50 @@ class Game {
     void dfs(int r, int c, List<P> acc, int agg) {
       if (full()) return;
       if (acc.length >= min) {
-        final ok = switch (rule) { Rule.ladder => true, Rule.sum || Rule.prod || Rule.alt => agg == t, Rule.mult => agg % t == 0 };
+        final ok = switch (rule) {
+          Rule.ladder => true,
+          Rule.mirror => agg == t && isMirror([for (final p in acc) board[p.r][p.c]!.v]),
+          Rule.mult => agg % t == 0,
+          _ => agg == t,
+        };
         if (ok) {
           out.add(List.of(acc));
           mine++;
         }
       }
       if (acc.length >= maxLen) return;
-      if (rule == Rule.sum && agg >= t) return;
+      if ((rule == Rule.sum || rule == Rule.mirror) && agg >= t) return;
       if (rule == Rule.prod && (agg > t || t % agg != 0)) return;
+      if (rule == Rule.div && agg < t) return; // dividing never makes the number bigger
+      void step(int nr, int nc) {
+        final tile = board[nr][nc], k = _key(nr, nc);
+        if (!_free(tile) || seen.contains(k)) return;
+        if (rule == Rule.div && agg % tile!.v != 0) return;
+        if (rule == Rule.ladder) {
+          final d = tile!.v - agg;
+          if (d.abs() != 1) return;
+          if (acc.length >= 2) {
+            final a = board[acc[0].r][acc[0].c]!.v, b = board[acc[1].r][acc[1].c]!.v;
+            if (d != b - a) return;
+          }
+        }
+        seen.add(k);
+        acc.add(P(nr, nc));
+        dfs(nr, nc, acc, rule == Rule.prod ? agg * tile!.v : rule == Rule.div ? agg ~/ tile!.v : rule == Rule.ladder ? tile!.v : rule == Rule.alt && acc.length.isEven ? agg - tile!.v : agg + tile!.v);
+        acc.removeLast();
+        seen.remove(k);
+      }
+
       for (var dr = -1; dr <= 1; dr++) {
         for (var dc = -1; dc <= 1; dc++) {
           final nr = r + dr, nc = c + dc;
           if ((dr == 0 && dc == 0) || nr < 0 || nc < 0 || nr >= N || nc >= N) continue;
-          final tile = board[nr][nc], k = _key(nr, nc);
-          if (!_free(tile) || seen.contains(k)) continue;
-          if (rule == Rule.ladder) {
-            final d = tile!.v - agg;
-            if (d.abs() != 1) continue;
-            if (acc.length >= 2) {
-              final a = board[acc[0].r][acc[0].c]!.v, b = board[acc[1].r][acc[1].c]!.v;
-              if (d != b - a) continue;
-            }
-          }
-          seen.add(k);
-          acc.add(P(nr, nc));
-          dfs(nr, nc, acc, rule == Rule.prod ? agg * tile!.v : rule == Rule.ladder ? tile!.v : rule == Rule.alt && acc.length.isEven ? agg - tile!.v : agg + tile!.v);
-          acc.removeLast();
-          seen.remove(k);
+          step(nr, nc);
           if (full()) return;
         }
       }
+      final far = link[_key(r, c)];
+      if (far != null) step(far.r, far.c);
     }
 
     for (var r = 0; r < N; r++) {
@@ -741,7 +914,7 @@ class Game {
         if (t?.t == Kind.stone && t!.hp <= 0) board[r][c] = null;
       }
     }
-    final bombLen = L.rule == Rule.prod ? 4 : 5;
+    final bombLen = L.rule == Rule.prod || L.rule == Rule.div ? 4 : 5;
     if (path.length >= bombLen) {
       final last = path.last, b = num();
       b

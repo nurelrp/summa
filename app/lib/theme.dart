@@ -39,11 +39,14 @@ Color digitText(int v) => v == 6 ? const Color(0xFF5A3F00) : Colors.white;
 const chColors = [
   Color(0xFFFF5A3C), Color(0xFF5EC8F8), Color(0xFF9AA3B0), Color(0xFFFFC21A), Color(0xFFA560E8),
   Color(0xFF2FBF71), Color(0xFF5B6478), Color(0xFF14B8A6), Color(0xFFFF8A1F), Color(0xFFE8457C), Color(0xFF2D5BD8),
+  Color(0xFF65A30D), Color(0xFF0891B2), Color(0xFFC026D3), Color(0xFFB45309),
 ];
+// the colours of portal pairs on the board
+const portalColors = [Color(0xFF7C3AED), Color(0xFFF59E0B), Color(0xFF10B981)];
 Color darker(Color c, [double f = .3]) => Color.lerp(c, Colors.black, f)!;
 Color chText(int ci) => ci == 1 ? const Color(0xFF0B4F70) : ci == 3 ? const Color(0xFF5A3F00) : Colors.white;
 
-enum Pattern { plus, snow, pebbles, cross, diamonds, grid, keyholes, stairs, hazard, plusminus, stars, none }
+enum Pattern { plus, snow, pebbles, cross, diamonds, grid, keyholes, stairs, hazard, plusminus, stars, colon, rings, mirror, crowns, none }
 
 class ChapterTheme {
   final int ci; // chapter index, -1 for the menu
@@ -173,7 +176,14 @@ class _BackdropState extends State<Backdrop> with SingleTickerProviderStateMixin
   }
 }
 
-const _lightThemes = [
+// chapters 12–15: a light background tinted with the chapter colour
+ChapterTheme _tinted(int ci, Pattern p) {
+  final c = chColors[ci];
+  Color mix(double f) => Color.lerp(Colors.white, c, f)!;
+  return ChapterTheme(ci: ci, bg: mix(.07), line: mix(.16), line2: mix(.26), frame: mix(.45), frameD: darker(c, .2), pattern: p, frameWidth: 3);
+}
+
+final _lightThemes = [
   ChapterTheme(ci: 0, bg: Color(0xFFFFF3EE), line: Color(0xFFF7DDD3), line2: Color(0xFFEFC9BB), frame: Color(0xFFFFC9B8), frameD: Color(0xFFFFB39D), pattern: Pattern.plus),
   ChapterTheme(ci: 1, bg: Color(0xFFEAF6FE), line: Color(0xFFD3EBFA), line2: Color(0xFFB9DEF5), frame: Color(0xFFA9DBF7), frameD: Color(0xFF7CC9F2), pattern: Pattern.snow, frameWidth: 3, frameRadius: BorderRadius.only(topLeft: Radius.circular(26), topRight: Radius.circular(26), bottomLeft: Radius.circular(20), bottomRight: Radius.circular(20))),
   ChapterTheme(ci: 2, bg: Color(0xFFF2EFE9), line: Color(0xFFE2DDD3), line2: Color(0xFFD2CBBF), frame: Color(0xFFCFC6B8), frameD: Color(0xFFB3A999), pattern: Pattern.pebbles, frameWidth: 4, frameRadius: BorderRadius.only(topLeft: Radius.circular(30), topRight: Radius.circular(38), bottomLeft: Radius.circular(34), bottomRight: Radius.circular(26))),
@@ -185,6 +195,10 @@ const _lightThemes = [
   ChapterTheme(ci: 8, bg: Color(0xFFFFF2E4), line: Color(0xFFF6DCC0), line2: Color(0xFFEDC79D), frame: Color(0xFFFF8A1F), frameD: Color(0xFF2B2F3A), pattern: Pattern.hazard, frameWidth: 7),
   ChapterTheme(ci: 9, bg: Color(0xFFFFF0F5), line: Color(0xFFF8D9E4), line2: Color(0xFFF0C2D3), frame: Color(0xFFF7A8C3), frameD: Color(0xFFE8457C), pattern: Pattern.plusminus, frameWidth: 3),
   ChapterTheme(ci: 10, bg: Color(0xFF141B3C), card: Color(0xFF1F2856), line: Color(0xFF2E3A72), line2: Color(0xFF3A478A), ink: Color(0xFFF3F5FF), muted: Color(0xFF9EA8D8), frame: gold, frameD: Color(0xFFB3860A), pattern: Pattern.stars, dark: true, frameWidth: 3),
+  _tinted(11, Pattern.colon),
+  _tinted(12, Pattern.rings),
+  _tinted(13, Pattern.mirror),
+  _tinted(14, Pattern.crowns),
 ];
 
 // dark variants: a dark background tinted with the chapter colour, the same pattern, a frame in the chapter colour
@@ -214,6 +228,7 @@ final _darkThemes = [
 Color accentInk(ChapterTheme th) {
   if (th.ci < 0) return th.dark ? const Color(0xFFFF8A70) : accD;
   if (th.ci == 10) return gold;
+  if (th.ci == 11 && !th.dark) return const Color(0xFF3F6B08);
   if (th.ci == 6) return const Color(0xFFC3CADB);
   return th.dark ? Color.lerp(chColors[th.ci], Colors.white, .3)! : Color.lerp(chColors[th.ci], Colors.black, .15)!;
 }
@@ -254,6 +269,24 @@ class PatternPainter extends CustomPainter {
       for (double x = 0; x < size.width + step; x += step) {
         final o = Offset(x, y);
         switch (p) {
+          case Pattern.colon:
+            fill.color = chColors[11].withValues(alpha: .2 * fade);
+            canvas.drawCircle(o + const Offset(20, 20), 3.5, fill);
+            canvas.drawCircle(o + const Offset(20, 32), 3.5, fill);
+          case Pattern.rings:
+            stroke
+              ..color = chColors[12].withValues(alpha: .18 * fade)
+              ..strokeWidth = 3;
+            canvas.drawCircle(o + const Offset(20, 20), 9, stroke);
+            canvas.drawCircle(o + const Offset(20, 20), 3, stroke);
+          case Pattern.mirror:
+            stroke
+              ..color = chColors[13].withValues(alpha: .16 * fade)
+              ..strokeWidth = 3;
+            canvas.drawPath((Path()..moveTo(22, 22)..lineTo(14, 30)..lineTo(22, 38)..moveTo(38, 22)..lineTo(46, 30)..lineTo(38, 38)).shift(o), stroke);
+          case Pattern.crowns:
+            fill.color = chColors[14].withValues(alpha: .16 * fade);
+            canvas.drawPath((Path()..moveTo(14, 26)..lineTo(19, 16)..lineTo(24, 23)..lineTo(29, 16)..lineTo(34, 26)..close()).shift(o), fill);
           case Pattern.plus:
             stroke
               ..color = acc.withValues(alpha: .13 * fade)

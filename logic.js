@@ -23,12 +23,18 @@ export const RULES = {
   mult: { name: 'Кратность', short: t => `÷ ${t}`, text: t => `Сумма цепочки из 3+ плиток должна делиться на ${t}`, min: 3 },
   ladder: { name: 'Лесенка', short: t => `${t}+`, text: t => `Цифры идут подряд по одной: 3-4-5 или 8-7-6. Минимум ${t} плитки`, min: 3 },
   alt: { name: 'Плюс-минус', short: t => `± = ${t}`, text: t => `Знаки чередуются: первая цифра плюс, вторая минус, третья плюс… Должно получиться ровно ${t}`, min: 3 },
+  div: { name: 'Деление', short: t => `: = ${t}`, text: t => `Первая цифра делится на следующие по очереди без остатка — должно получиться ровно ${t}`, min: 2 },
+  mirror: { name: 'Зеркало', short: t => `⇆ ${t}`, text: t => `Цифры читаются одинаково с обеих сторон (3-5-3, 2-4-4-2), а сумма ровно ${t}`, min: 3 },
 };
 export const minLen = L => L.rule === 'ladder' ? L.target : RULES[L.rule].min;
 // the value of a chain under the alternating rule: 7 − 2 + 4 − 1 …
 export const altSum = vals => vals.reduce((a, v, i) => i % 2 ? a - v : a + v, 0);
+// the value of a chain under the division rule: 8 : 2 : 2 = 2; NaN once a step leaves a remainder
+export const divOf = vals => { let a = vals[0]; for (let i = 1; i < vals.length; i++) { if (a % vals[i]) return NaN; a /= vals[i]; } return a; };
+// 3-5-3 and 2-4-4-2 read the same from both ends
+export const isMirror = vals => vals.every((v, i) => v === vals[vals.length - 1 - i]);
 
-// ---------- level list: 11 chapters × 10 levels ----------
+// ---------- level list: 15 chapters × 10 levels ----------
 export const CHAPTERS = [
   { name: 'Сумма', about: 'Соединяйте соседние плитки, в том числе по диагонали, чтобы сумма цифр была ровно равна цели.' },
   { name: 'Лёд', about: 'Под некоторыми плитками лёд. Он трескается, когда плитка над ним уходит в цепочке. Толстый лёд нужно разбить дважды.' },
@@ -41,6 +47,20 @@ export const CHAPTERS = [
   { name: 'Часовые бомбы', about: 'На некоторых плитках тикает счётчик. Каждый ход он уменьшается. Уберите плитку в цепочке до нуля — иначе бомба взорвётся и уровень проигран.' },
   { name: 'Плюс-минус', about: 'Новое правило: знаки в цепочке чередуются — первая цифра со знаком плюс, вторая с минусом, третья снова с плюсом. Например, 7 − 2 + 4 = 9. Минимум три плитки.' },
   { name: 'Финал', about: 'Все правила и все механики вместе: сумма, произведение, кратность и лесенка, лёд, камни, замки, бомбы и кристаллы. Самые сложные уровни игры.' },
+  { name: 'Деление', about: 'Новое правило: первая цифра цепочки делится на следующие по очереди, и каждый раз без остатка. Например, 8 : 2 : 2 = 2. Начинайте с большой цифры.' },
+  { name: 'Порталы', about: 'На поле появились порталы. Плитки на двух порталах одного цвета считаются соседними: цепочка может перепрыгнуть с одного края поля на другой.' },
+  { name: 'Зеркало', about: 'Новое правило: цифры цепочки читаются одинаково с обеих сторон, например 3-5-3 или 2-4-4-2, а их сумма равна цели. Минимум три плитки.' },
+  { name: 'Испытание', about: 'Деление, зеркало, порталы и плюс-минус вперемешку со льдом, камнями, замками, бомбами и кристаллами. Последнее испытание игры.' },
+];
+// pairs of portal cells [r1, c1, r2, c2]: the tiles on the two cells of a pair are neighbours
+const PORTALS = [
+  [[3, 0, 3, 6]],
+  [[0, 3, 6, 3]],
+  [[0, 0, 6, 6], [0, 6, 6, 0]],
+  [[1, 1, 5, 5], [1, 5, 5, 1]],
+  [[2, 0, 4, 6], [4, 0, 2, 6]],
+  [[3, 0, 3, 6], [0, 3, 6, 3]],
+  [[0, 1, 6, 5], [6, 1, 0, 5], [3, 0, 3, 6]],
 ];
 
 const ICE = [                                         // from easy (middle of the board) to hard (bottom rows, borders)
@@ -89,6 +109,10 @@ export const MOVES = [
   7, 5, 8, 7, 8, 13, 10, 12, 10, 12,
   5, 6, 8, 6, 4, 9, 8, 6, 12, 9,
   10, 14, 11, 11, 9, 11, 9, 18, 6, 16,
+  5, 7, 12, 10, 10, 11, 9, 10, 9, 18,
+  9, 7, 8, 11, 12, 12, 16, 16, 12, 9,
+  7, 17, 16, 9, 18, 14, 11, 19, 10, 8,
+  4, 6, 9, 6, 9, 23, 7, 10, 7, 16,
 ];
 
 export const HUMAN = m => Math.ceil(m * 1.25) + 1;
@@ -99,7 +123,7 @@ export function buildLevels(moves = MOVES) {
     const ch = Math.floor(i / 10), k = i % 10;
     // the finale used to be levels 91–100: it keeps its seeds, so its boards did not change when chapter 10 was added
     const R = rng(1000 + (ch === 10 ? i - 10 : ch === 9 ? i + 10 : i) * 7919);
-    const L = { n: i + 1, chapter: ch, k, rule: 'sum', target: 10, moves: HUMAN(moves[i]), goals: {}, ice: null, stones: null, locks: null, timer: 0 };
+    const L = { n: i + 1, chapter: ch, k, rule: 'sum', target: 10, moves: HUMAN(moves[i]), goals: {}, ice: null, stones: null, locks: null, timer: 0, portals: null };
     const grid = f => Array.from({ length: N }, (_, r) => Array.from({ length: N }, (_, c) => f(r, c)));
     const digit = () => 2 + Math.floor(R() * 4);         // 2…5: small digits fit into many chains
 
@@ -183,6 +207,40 @@ export function buildLevels(moves = MOVES) {
         if (L.ice) L.ice = L.ice.map((row, r) => row.map((x, c) => L.stones[r][c] ? 0 : x));
         if (L.locks) L.locks = L.locks.map((row, r) => row.map((x, c) => L.stones[r][c] ? 0 : x));
       }
+    } else if (ch === 11) {                           // division: 8 : 2 : 2 …
+      L.rule = 'div';
+      L.target = [2, 3, 2, 3, 2, 3, 2, 3, 2, 3][k];
+      if (k % 3 === 0) L.goals.score = 500 + k * 60;
+      else if (k % 3 === 1) { const vs = { 2: [2, 4, 6], 3: [3, 6, 9], 4: [4, 8] }[L.target]; L.goals.digit = { v: vs[Math.floor(R() * vs.length)], count: 6 + Math.floor(k / 2) }; }
+      else { L.ice = grid((r, c) => ICE[k === 2 ? 2 : 0](r, c) ? 1 : 0); L.goals.ice = true; }
+      if (k >= 5) { const q = STONES[k % STONES.length]; L.stones = grid((r, c) => q(r, c) ? 1 : 0); L.goals.stones = true; }
+      if (k >= 8) { const q = LOCKS[k % LOCKS.length]; L.locks = grid((r, c) => q(r, c) ? 1 : 0); L.goals.locks = true; }
+    } else if (ch === 12) {                           // portals
+      L.target = 11 + Math.floor(k / 2);
+      L.portals = PORTALS[k % PORTALS.length];
+      if (k % 2 === 0) { L.ice = grid((r, c) => ICE[(k + 1) % ICE.length](r, c) ? 1 : 0); L.goals.ice = true; }
+      else L.goals.digit = { v: digit(), count: 8 + Math.floor(k / 2) };
+      if (k >= 3) L.goals.score = 900 + k * 140;
+      if (k >= 5) { const q = LOCKS[k % LOCKS.length]; L.locks = grid((r, c) => q(r, c) ? 1 : 0); L.goals.locks = true; }
+      if (k >= 7) L.goals.gems = 2;
+    } else if (ch === 13) {                           // mirror: 3-5-3
+      L.rule = 'mirror';
+      L.target = 10 + Math.floor(k / 2);
+      if (k % 3 === 0) L.goals.score = 900 + k * 130;
+      else if (k % 3 === 1) { L.ice = grid((r, c) => ICE[(k + 2) % ICE.length](r, c) ? 1 : 0); L.goals.ice = true; }
+      else L.goals.digit = { v: digit(), count: 7 + Math.floor(k / 2) };
+      if (k >= 4) { const q = STONES[k % STONES.length]; L.stones = grid((r, c) => q(r, c) ? 1 : 0); L.goals.stones = true; }
+      if (k >= 7) { L.goals.timers = 3; L.timer = 8; }
+    } else if (ch === 14) {                           // the trial: the new rules together
+      L.rule = ['div', 'mirror', 'sum', 'alt'][k % 4];
+      L.target = { div: [2, 3, 2][k % 3], mirror: 10 + k % 3, sum: 13 + Math.floor(k / 3), alt: 5 + k % 3 }[L.rule];
+      if (L.rule === 'sum' || k % 2 === 1) L.portals = PORTALS[k % PORTALS.length];
+      const ip = L.rule === 'div' || L.rule === 'mirror' ? ICE[0] : ICE[k % ICE.length];   // the new rules are hard enough on their own
+      L.ice = grid((r, c) => ip(r, c) ? 1 : 0); L.goals.ice = true;
+      if (k % 2 === 0) { const q = STONES[(k + 1) % STONES.length], hp = ip === ICE[0] ? 1 : 2; L.stones = grid((r, c) => q(r, c) ? hp : 0); L.goals.stones = true; }
+      if (k % 3 === 1 && L.rule === 'alt') { const q = LOCKS[k % LOCKS.length]; L.locks = grid((r, c) => q(r, c) ? 1 : 0); L.goals.locks = true; }
+      if (k % 3 === 2) { L.goals.timers = 3; L.timer = 7; }
+      if (k >= 5 && k % 2 === 1) L.goals.gems = 2;
     } else {
       L.rule = 'mult';
       L.target = MULT_TARGETS[k];
@@ -190,6 +248,13 @@ export function buildLevels(moves = MOVES) {
       L.goals.ice = true;
       if (k % 2 === 1 || k >= 6) { const p = STONES[(k + 2) % STONES.length]; L.stones = grid((r, c) => p(r, c) ? (k >= 6 ? 2 : 1) : 0); L.goals.stones = true; if (L.ice) L.ice = L.ice.map((row, r) => row.map((x, c) => L.stones[r][c] ? 0 : x)); }
       if (k >= 3) L.goals.gems = 1 + Math.floor(k / 4);
+    }
+    if (ch >= 11) {
+      if (L.portals && L.stones) for (const [a, b, c, d] of L.portals) { L.stones[a][b] = 0; L.stones[c][d] = 0; }
+      if (L.stones) {
+        if (L.ice) L.ice = L.ice.map((row, r) => row.map((x, c) => L.stones[r][c] ? 0 : x));
+        if (L.locks) L.locks = L.locks.map((row, r) => row.map((x, c) => L.stones[r][c] ? 0 : x));
+      }
     }
     out.push(L);
   }
@@ -204,7 +269,11 @@ const WEIGHTS = {
   mult: [0, 12, 12, 12, 12, 11, 11, 10, 10, 10],
   ladder: [0, 10, 11, 12, 12, 12, 12, 12, 11, 10],
   alt: [0, 12, 12, 12, 11, 11, 11, 11, 10, 9],
+  div: [0, 3, 14, 12, 12, 5, 12, 3, 12, 10],
+  mirror: [0, 14, 14, 13, 12, 11, 10, 9, 9, 8],
 };
+// can this digit be part of a division chain that gives t? (as the first digit, or dividing one)
+const divUseful = (v, t) => v % t === 0 || [1, 2, 3, 4, 5, 6, 7, 8, 9].some(f => f % t === 0 && (f / t) % v === 0);
 const free = t => t?.t === 'num' && !t.lock;          // a tile that can go into a chain
 const key = (r, c) => r * N + c;
 const near8 = (a, b) => Math.abs(a.r - b.r) <= 1 && Math.abs(a.c - b.c) <= 1 && (a.r !== b.r || a.c !== b.c);
@@ -213,6 +282,8 @@ export class Game {
   constructor(level, seed = (Math.random() * 1e9) | 0) {
     this.L = level;
     this.rand = rng(seed);
+    this.link = new Map();                            // portal cell → its pair
+    for (const [a, b, c, d] of level.portals || []) { this.link.set(key(a, b), { r: c, c: d }); this.link.set(key(c, d), { r: a, c: b }); }
     this.nextId = 1;
     this.moves = level.moves;
     this.score = 0;
@@ -247,6 +318,7 @@ export class Game {
   num() {
     let w = WEIGHTS[this.L.rule];
     if (this.L.rule === 'prod') w = w.map((x, v) => this.L.target % v ? x * .15 : x);   // digits that can never fit are rare
+    if (this.L.rule === 'div') w = w.map((x, v) => v && divUseful(v, this.L.target) ? x : x * .15);
     if (this.board) {                                 // digits the board already has too many of come less often
       const have = Array(10).fill(0); let all = 0;
       for (const row of this.board) for (const t of row) if (t?.t === 'num') { have[t.v]++; all++; }
@@ -302,14 +374,18 @@ export class Game {
     if (rule === 'sum') return vals.reduce((a, b) => a + b, 0) === t;
     if (rule === 'prod') return vals.reduce((a, b) => a * b, 1) === t;
     if (rule === 'alt') return altSum(vals) === t;
+    if (rule === 'div') return divOf(vals) === t;
+    if (rule === 'mirror') return isMirror(vals) && vals.reduce((a, b) => a + b, 0) === t;
     return vals.reduce((a, b) => a + b, 0) % t === 0;
   }
+  // two cells a chain can step between: next to each other, or the two cells of a portal
+  linked(a, b) { return near8(a, b) || (this.link.get(key(a.r, a.c))?.r === b.r && this.link.get(key(a.r, a.c))?.c === b.c); }
   valid(path) {
     const seen = new Set();
     for (let i = 0; i < path.length; i++) {
       const p = path[i], tile = this.board[p.r]?.[p.c];
       if (!free(tile) || seen.has(key(p.r, p.c))) return false;
-      if (i && !near8(path[i - 1], p)) return false;
+      if (i && !this.linked(path[i - 1], p)) return false;
       seen.add(key(p.r, p.c));
     }
     return this.ruleOk(path.map(p => this.board[p.r][p.c].v));
@@ -319,6 +395,7 @@ export class Game {
     const vals = path.map(p => this.board[p.r][p.c].v);
     if (this.L.rule === 'ladder') return vals.length;
     if (this.L.rule === 'alt') return altSum(vals);
+    if (this.L.rule === 'div') return divOf(vals);
     return this.L.rule === 'prod' ? vals.reduce((a, b) => a * b, 1) : vals.reduce((a, b) => a + b, 0);
   }
 
@@ -331,27 +408,34 @@ export class Game {
     const dfs = (r, c, acc, agg) => {
       if (full()) return;
       if (acc.length >= min) {
-        const ok = rule === 'ladder' ? true : rule === 'sum' || rule === 'alt' ? agg === t : rule === 'prod' ? agg === t : agg % t === 0;
+        const ok = rule === 'ladder' ? true : rule === 'mirror' ? agg === t && isMirror(acc.map(p => this.board[p.r][p.c].v)) : rule === 'mult' ? agg % t === 0 : agg === t;
         if (ok) { out.push(acc.slice()); mine++; }
       }
       if (acc.length >= maxLen) return;
-      if (rule === 'sum' && agg >= t) return;          // numbers are positive, the sum only grows
+      if ((rule === 'sum' || rule === 'mirror') && agg >= t) return;   // numbers are positive, the sum only grows
       if (rule === 'prod' && (agg > t || t % agg)) return;
+      if (rule === 'div' && agg < t) return;           // dividing never makes the number bigger
+      const step = (nr, nc) => {
+        const tile = this.board[nr][nc], k = key(nr, nc);
+        if (!free(tile) || seen.has(k)) return;
+        if (rule === 'div' && agg % tile.v) return;
+        if (rule === 'ladder') {                       // agg is the last digit; the step must keep the direction
+          const d = tile.v - agg;
+          if (Math.abs(d) !== 1) return;
+          if (acc.length >= 2) { const a = this.board[acc[0].r][acc[0].c].v, b = this.board[acc[1].r][acc[1].c].v; if (d !== b - a) return; }
+        }
+        seen.add(k); acc.push({ r: nr, c: nc });
+        dfs(nr, nc, acc, rule === 'prod' ? agg * tile.v : rule === 'div' ? agg / tile.v : rule === 'ladder' ? tile.v : rule === 'alt' && acc.length % 2 === 0 ? agg - tile.v : agg + tile.v);
+        acc.pop(); seen.delete(k);
+      };
       for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
         const nr = r + dr, nc = c + dc;
         if (!(dr || dc) || nr < 0 || nc < 0 || nr >= N || nc >= N) continue;
-        const tile = this.board[nr][nc], k = key(nr, nc);
-        if (!free(tile) || seen.has(k)) continue;
-        if (rule === 'ladder') {                       // agg is the last digit; the step must keep the direction
-          const d = tile.v - agg;
-          if (Math.abs(d) !== 1) continue;
-          if (acc.length >= 2) { const a = this.board[acc[0].r][acc[0].c].v, b = this.board[acc[1].r][acc[1].c].v; if (d !== b - a) continue; }
-        }
-        seen.add(k); acc.push({ r: nr, c: nc });
-        dfs(nr, nc, acc, rule === 'prod' ? agg * tile.v : rule === 'ladder' ? tile.v : rule === 'alt' && acc.length % 2 === 0 ? agg - tile.v : agg + tile.v);
-        acc.pop(); seen.delete(k);
+        step(nr, nc);
         if (full()) return;
       }
+      const far = this.link.get(key(r, c));
+      if (far) step(far.r, far.c);
     };
     for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
       const tile = this.board[r][c];
@@ -450,7 +534,7 @@ export class Game {
       if (t?.t === 'stone' && t.hp <= 0) this.board[r][c] = null;
     }
     // a long chain leaves a bomb where it ended
-    const bombLen = this.L.rule === 'prod' ? 4 : 5;   // a ladder of 5 is 1-2-3-4-5 and the like
+    const bombLen = this.L.rule === 'prod' || this.L.rule === 'div' ? 4 : 5;   // a ladder of 5 is 1-2-3-4-5 and the like
     if (path.length >= bombLen) {
       const last = path[path.length - 1], b = this.num();
       b.bomb = true; b.x2 = false;

@@ -1,0 +1,61 @@
+// Screens of the new chapters lay out on a phone without overflow errors.
+// With --update-goldens it also writes pictures to test/shots/ for a look by eye.
+import 'dart:io';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:summa/game_screen.dart';
+import 'package:summa/save.dart';
+import 'package:summa/theme.dart';
+
+Future<void> _font(String family, String path) async {
+  final l = FontLoader(family)..addFont(Future.value(ByteData.sublistView(File(path).readAsBytesSync())));
+  await l.load();
+}
+
+Future<void> shot(WidgetTester t, Widget w, String name) async {
+  t.view.physicalSize = const Size(1080, 2340);
+  t.view.devicePixelRatio = 3;
+  await t.pumpWidget(PrefsScope(
+    child: MaterialApp(
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData(fontFamily: 'Nunito', colorScheme: ColorScheme.fromSeed(seedColor: acc, brightness: isDark ? Brightness.dark : Brightness.light)),
+      home: w,
+    ),
+  ));
+  for (var i = 0; i < 6; i++) {
+    await t.pump(const Duration(milliseconds: 300));
+  }
+  if (autoUpdateGoldenFiles) await expectLater(find.byType(MaterialApp), matchesGoldenFile('shots/$name.png'));
+}
+
+void main() {
+  setUpAll(() async {
+    await _font('Nunito', 'fonts/Nunito.ttf');
+    await _font('Manrope', 'fonts/Manrope.ttf');
+    final mi = '${Platform.environment['FLUTTER_ROOT'] ?? ''}/bin/cache/artifacts/material_fonts/materialicons-regular.otf';
+    if (File(mi).existsSync()) await _font('MaterialIcons', mi);
+  });
+
+  for (final theme in ['light', 'dark']) {
+    testWidgets('new chapters, $theme', (t) async {
+      SharedPreferences.setMockInitialValues({});
+      await t.runAsync(save.load);
+      save.theme = theme;
+      save.seen.addAll(List.generate(15, (i) => i));
+      save.sound = false;
+      addTearDown(t.view.reset);
+      for (final n in [113, 125, 134, 146]) {
+        await shot(t, GameScreen(key: ValueKey(n), n: n), 'card$n-$theme');
+        await t.tap(find.text('START'));
+        for (var i = 0; i < 6; i++) {
+          await t.pump(const Duration(milliseconds: 300));
+        }
+        if (autoUpdateGoldenFiles) await expectLater(find.byType(MaterialApp), matchesGoldenFile('shots/level$n-$theme.png'));
+      }
+      await t.pumpWidget(const SizedBox());
+      await t.pump(const Duration(seconds: 2));
+    });
+  }
+}

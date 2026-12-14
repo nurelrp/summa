@@ -273,10 +273,7 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
       return;
     }
     if (i >= 0) return;
-    if (sel.isNotEmpty) {
-      final l = sel.last;
-      if ((l.r - p.r).abs() > 1 || (l.c - p.c).abs() > 1) return;
-    }
+    if (sel.isNotEmpty && !game.linked(sel.last, p)) return;
     setState(() => sel.add(p));
     sfx.pick(sel.length);
     Sfx.buzz(0);
@@ -301,6 +298,12 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
           Rule.prod => tr('Произведение $v, а нужно $t', 'The product is $v, the target is $t'),
           Rule.mult => tr('$v не делится на $t', '$v does not divide by $t'),
           Rule.alt => tr('Плюс-минус: получилось $v, а нужно $t', 'Plus-minus: got $v, need $t'),
+          Rule.div => v < 0
+              ? tr('Делится с остатком — начните с большой цифры', 'There is a remainder — start from a big digit')
+              : tr('Получилось $v, а нужно $t', 'Got $v, need $t'),
+          Rule.mirror => isMirror([for (final p in path) game.board[p.r][p.c]!.v])
+              ? tr('Сумма $v, а нужно $t', 'The sum is $v, the target is $t')
+              : tr('Цепочка должна читаться одинаково с обеих сторон: 3-5-3', 'The chain must read the same from both ends: 3-5-3'),
         });
       }
       setState(() => sel = []);
@@ -806,12 +809,13 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
     var over = false;
     if (sel.isNotEmpty) {
       final v = game.running(sel), t = level.target;
-      run = '$v';
+      run = v < 0 && level.rule == Rule.div ? '—' : '$v';
       if (level.rule == Rule.mult) small = v % t != 0 ? tr('ост. ${v % t}', 'rem. ${v % t}') : tr('делится', 'divides');
       if (level.rule == Rule.ladder) small = tr('из $t+', 'of $t+');
       over = switch (level.rule) {
-        Rule.sum => v > t,
+        Rule.sum || Rule.mirror => v > t,
         Rule.prod => v > t || t % v != 0,
+        Rule.div => v < 0 || v < t,
         Rule.ladder => !_ladderSoFar(vals),
         Rule.mult || Rule.alt => false, // any next digit can still fix these
       };
@@ -1141,6 +1145,23 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
                             height: cell - 10,
                             child: IgnorePointer(child: CustomPaint(painter: IcePainter(game.ice[r][c]))),
                           ),
+                    // portals: the two cells of a pair share a colour ring
+                    for (final (i, pt) in (level.portals ?? const <List<int>>[]).indexed)
+                      for (final (r, c) in [(pt[0], pt[1]), (pt[2], pt[3])])
+                        Positioned(
+                          left: c * cell + 1,
+                          top: r * cell + 1,
+                          width: cell - 2,
+                          height: cell - 6,
+                          child: IgnorePointer(
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(color: portalColors[i % portalColors.length], width: 3),
+                              ),
+                            ),
+                          ),
+                        ),
                     Positioned.fill(
                       child: IgnorePointer(child: CustomPaint(painter: ChainPainter(sel, cell, good, th.ink))),
                     ),

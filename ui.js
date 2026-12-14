@@ -1,14 +1,14 @@
 // Numo: screens, board drawing, input, sound, music and saved progress. The rules live in logic.js, the texts in i18n.js.
-import { LEVELS, CHAPTERS, Game, N, rng, minLen } from './logic.js';
+import { LEVELS, CHAPTERS, Game, N, rng, minLen, isMirror } from './logic.js';
 import { best } from './tools/bot.mjs';
 import { t, setLang, getLang, autoLang, chName, chAbout, ruleText, fmt } from './i18n.js';
 
 const $ = s => document.querySelector(s);
-const CH_COLORS = ['#ff5a3c', '#5ec8f8', '#9aa3b0', '#ffc21a', '#a560e8', '#2fbf71', '#5b6478', '#14b8a6', '#ff8a1f', '#e8457c', '#2d5bd8'];
+const CH_COLORS = ['#ff5a3c', '#5ec8f8', '#9aa3b0', '#ffc21a', '#a560e8', '#2fbf71', '#5b6478', '#14b8a6', '#ff8a1f', '#e8457c', '#2d5bd8', '#65a30d', '#0891b2', '#c026d3', '#b45309'];
 const HINTS = 3, HAMMERS = 1, SHUFFLES = 1, UNDOS = 1;
-const CH_ICON = ['Σ', '', '', '×', '', '÷', '', '123', '', '±', '★'];
+const CH_ICON = ['Σ', '', '', '×', '', '÷', '', '123', '', '±', '★', ':', '◎', '⇆', '♛'];
 const chi = (ci, extra = '') => `<span class="chi c${ci} ${extra}">${CH_ICON[ci]}</span>`;
-const OP = { sum: 'Σ', prod: '×', mult: '÷', ladder: '↗', alt: '±' };
+const OP = { sum: 'Σ', prod: '×', mult: '÷', ladder: '↗', alt: '±', div: ':', mirror: '⇆' };
 const ruleTitle = L => t('ruleTitle.' + L.rule, L.target);
 const MAX_STARS = LEVELS.length * 3;
 const SITE = 'https://summa-ten.vercel.app';
@@ -28,6 +28,10 @@ const DEMOS = [
   [mt(5, ' timer'), '<span class="down">→</span>', mt(5, ' timer t1')],
   [mt(7, ' on'), '−', mt(2, ' on'), '+', mt(4, ' on'), '=', '<b class="ok">9 ✓</b>'],
   ['<span class="mt ice">2</span>', '<span class="mt stone"></span>', mt(3, ' lock'), mt(5, ' timer'), '<span class="mt gem"></span>'],
+  [mt(8, ' on'), ':', mt(2, ' on'), ':', mt(2, ' on'), '=', '<b class="ok">2 ✓</b>', BR, mt(2), ':', mt(8), NO],
+  [mt(4, ' on portal'), '<span class="down">⇢</span>', mt(6, ' on portal'), '=', '<b class="ok">10 ✓</b>'],
+  [mt(3, ' on'), mt(5, ' on'), mt(3, ' on'), '<b class="ok">11 ✓</b>', BR, mt(3), mt(5), mt(4), NO],
+  [mt(8, ' on'), ':', mt(4, ' on'), BR, mt(3, ' on'), mt(6, ' on'), mt(3, ' on'), BR, '<span class="mt portal"></span>', '<span class="mt ice">2</span>', mt(5, ' timer')],
 ];
 const demoHtml = ci => `<div class="demo"><div class="demo-row">${DEMOS[ci].join('')}</div><p>${t('demos')[ci]}</p></div>`;
 const setChapterColor = ci => { document.documentElement.style.setProperty('--chc', CH_COLORS[ci]); document.documentElement.dataset.ch = ci; };
@@ -266,7 +270,7 @@ let game = null, level = null, hints = HINTS, hammers = HAMMERS, shuffles = SHUF
 let mode = 'level';                                    // 'level', 'daily', 'marathon' or 'endless'
 let seed = 0, snap = null, used = null, recAtStart = 0, recToasted = false, challenge = null;
 const els = new Map();                                 // tile id → element
-let cellsEls = [];
+let cellsEls = [], portalCls = [];
 const noGoals = () => mode === 'marathon' || mode === 'endless';
 
 function sizeBoard() {
@@ -322,6 +326,8 @@ function begin(L, s) {
   $('#cells').innerHTML = '';
   cellsEls = [];
   for (let i = 0; i < N * N; i++) { const d = document.createElement('div'); d.className = 'cell'; $('#cells').append(d); cellsEls.push(d); }
+  portalCls = [];                                      // the two cells of a portal share a colour
+  (level.portals || []).forEach(([a, b, c, d], i) => { portalCls[a * N + b] = portalCls[c * N + d] = ` portal p${i}`; });
   show('game');
   CELL = sizeBoard();
   render({ fresh: true });
@@ -487,7 +493,7 @@ function render({ fresh = false, gone = new Set() } = {}) {
   for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
     const d = cellsEls[r * N + c], ice = game.ice[r][c];
     const was = d.classList.contains('ice2') ? 2 : d.classList.contains('ice1') ? 1 : 0;
-    d.className = 'cell' + (ice ? ` ice${ice}` : '');
+    d.className = 'cell' + (ice ? ` ice${ice}` : '') + (portalCls[r * N + c] || '');
     if (was > ice && !fresh) { d.classList.add('crack'); }
   }
 }
@@ -505,7 +511,6 @@ function cellFrom(e) {
   if (dx * dx + dy * dy > .42 * .42) return null;      // only near the centre, so diagonals are easy to draw
   return { r, c };
 }
-const near = (a, b) => Math.abs(a.r - b.r) <= 1 && Math.abs(a.c - b.c) <= 1;
 
 function pick(p) {
   const tile = game.board[p.r][p.c];
@@ -514,7 +519,7 @@ function pick(p) {
   const i = sel.findIndex(q => q.r === p.r && q.c === p.c);
   if (i >= 0 && i === sel.length - 2) { elAt(sel.pop())?.classList.remove('sel', 'good'); sfx.pick(sel.length); return markSel(); }
   if (i >= 0) return;
-  if (sel.length && !near(sel[sel.length - 1], p)) return;
+  if (sel.length && !game.linked(sel[sel.length - 1], p)) return;
   sel.push(p);
   sfx.pick(sel.length);
   vibrate('pick');
@@ -530,9 +535,9 @@ function markSel() {
     const v = game.running(sel), tg = level.target, rule = level.rule;
     if (rule === 'mult') run.innerHTML = `${v}<small>${v % tg ? t('rem', v % tg) : t('divides')}</small>`;
     else if (rule === 'ladder') run.innerHTML = `${v}<small>${t('ofPlus', tg)}</small>`;
-    else run.textContent = v;
+    else run.textContent = Number.isNaN(v) ? '—' : v;
     const broken = rule === 'ladder' && !ladderSoFar(vals);
-    const over = rule === 'sum' ? v > tg : rule === 'prod' ? v > tg || tg % v : broken;
+    const over = rule === 'sum' || rule === 'mirror' ? v > tg : rule === 'prod' ? v > tg || tg % v : rule === 'div' ? Number.isNaN(v) || v < tg : broken;
     run.className = 'running' + (ok ? ' ok' : over ? ' over' : '');
   }
   $('#line').classList.toggle('ok', ok);
@@ -593,6 +598,8 @@ function submit(path) {
     else if (rule === 'sum') toast(t('badSum', v, tg));
     else if (rule === 'prod') toast(t('badProd', v, tg));
     else if (rule === 'alt') toast(t('badAlt', v, tg));
+    else if (rule === 'div') toast(Number.isNaN(v) ? t('badDivRem') : t('badDiv', v, tg));
+    else if (rule === 'mirror') toast(isMirror(path.map(p => game.board[p.r][p.c].v)) ? t('badSum', v, tg) : t('badMirror'));
     else toast(t('badMult', v, tg));
     return clearSel();
   }
