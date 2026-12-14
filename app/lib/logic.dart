@@ -184,7 +184,7 @@ class Level {
   final goals = Goals();
   Grid? ice, stones, locks;
   List<List<int>>? portals;
-  bool marathon = false, endless = false;
+  bool marathon = false, endless = false, custom = false; // custom: made in the constructor, opened from a code
   Level(this.n, this.chapter, this.k, this.moves);
 }
 
@@ -474,6 +474,127 @@ List<Level> buildLevels([List<int> moves = movesTable]) {
 }
 
 final List<Level> levels = buildLevels();
+
+// ---------- levels made by players: a short code holds the whole level ----------
+// The same format as encodeLevel/decodeLevel in logic.js, so codes work in both versions.
+const customLimits = {
+  Rule.sum: (6, 30), Rule.prod: (4, 72), Rule.mult: (3, 12), Rule.ladder: (3, 5), Rule.alt: (1, 9), Rule.div: (1, 4), Rule.mirror: (6, 20),
+};
+int ruleChapter(Rule r) => levels.firstWhere((l) => l.rule == r).chapter;
+const _b64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+int _checkByte(List<int> b) => (b.fold(0, (a, x) => a + x) & 255) ^ 0x5A;
+
+String encodeLevel(Level L) {
+  final g = L.goals, p = L.portals ?? const <List<int>>[];
+  final bytes = [1, L.rule.index, L.target, L.moves, ((g.score ?? 0) / 100).round(), g.digit?.v ?? 0, g.digit?.count ?? 0, g.gems ?? 0, g.timers ?? 0,
+    g.timers != null && g.timers! > 0 ? L.timer : 0, p.length];
+  for (final q in p) {
+    bytes..add(q[0] * N + q[1])..add(q[2] * N + q[3]);
+  }
+  int cell(int i) {
+    final r = i ~/ N, c = i % N, st = L.stones?[r][c] ?? 0;
+    return st > 0 ? 5 + (st > 2 ? 2 : st) : ((L.ice?[r][c] ?? 0) > 2 ? 2 : (L.ice?[r][c] ?? 0)) + ((L.locks?[r][c] ?? 0) > 0 ? 3 : 0);
+  }
+  for (var i = 0; i < N * N; i += 2) {
+    bytes.add(cell(i) << 4 | (i + 1 < N * N ? cell(i + 1) : 0));
+  }
+  bytes.add(_checkByte(bytes));
+  var bits = 0, acc = 0;
+  final out = StringBuffer();
+  for (final b in bytes) {
+    acc = acc << 8 | b;
+    bits += 8;
+    while (bits >= 6) {
+      bits -= 6;
+      out.write(_b64[(acc >> bits) & 63]);
+    }
+    acc &= (1 << bits) - 1;
+  }
+  if (bits > 0) out.write(_b64[(acc << (6 - bits)) & 63]);
+  return out.toString();
+}
+
+/// The level from a code (or a link with it), or null when the code is broken or asks for something the game cannot play.
+Level? decodeLevel(String code) {
+  final s = code.trim().replaceFirst(RegExp(r'^.*[#=]'), '');
+  final bytes = <int>[];
+  var bits = 0, acc = 0;
+  for (final ch in s.split('')) {
+    final v = _b64.indexOf(ch);
+    if (v < 0) return null;
+    acc = acc << 6 | v;
+    bits += 6;
+    if (bits >= 8) {
+      bits -= 8;
+      bytes.add((acc >> bits) & 255);
+      acc &= (1 << bits) - 1;
+    }
+  }
+  if (bytes.length < 12 || bytes[0] != 1) return null;
+  final np = bytes[10], need = 11 + np * 2 + 25 + 1;
+  if (np > 3 || bytes.length != need || _checkByte(bytes.sublist(0, need - 1)) != bytes[need - 1]) return null;
+  if (bytes[1] >= Rule.values.length) return null;
+  final rule = Rule.values[bytes[1]];
+  final (lo, hi) = customLimits[rule]!;
+  final target = bytes[2], moves = bytes[3];
+  if (target < lo || target > hi || moves < 5 || moves > 60) return null;
+  Grid grid() => List.generate(N, (_) => List.filled(N, 0));
+  final ice = grid(), stones = grid(), locks = grid();
+  var anyIce = false, anyStone = false, anyLock = false;
+  for (var i = 0; i < N * N; i++) {
+    final v = (bytes[11 + np * 2 + (i >> 1)] >> (i.isOdd ? 0 : 4)) & 15, r = i ~/ N, c = i % N;
+    if (v > 7) return null;
+    if (v >= 6) {
+      stones[r][c] = v - 5;
+      anyStone = true;
+    } else {
+      ice[r][c] = v % 3;
+      locks[r][c] = v >= 3 ? 1 : 0;
+      anyIce |= v % 3 > 0;
+      anyLock |= v >= 3;
+    }
+  }
+  final portals = <List<int>>[];
+  for (var k = 0; k < np; k++) {
+    final a = bytes[11 + k * 2], b = bytes[12 + k * 2];
+    if (a >= N * N || b >= N * N || a == b) return null;
+    portals.add([a ~/ N, a % N, b ~/ N, b % N]);
+  }
+  final L = Level(0, ruleChapter(rule), 0, moves)
+    ..rule = rule
+    ..target = target
+    ..custom = true;
+  final g = L.goals;
+  if (bytes[4] > 0) g.score = bytes[4] * 100;
+  if (bytes[5] > 0) {
+    if (bytes[5] > 9 || bytes[6] == 0) return null;
+    g.digit = (v: bytes[5], count: bytes[6]);
+  }
+  g.ice = anyIce;
+  g.stones = anyStone;
+  g.locks = anyLock;
+  if (bytes[7] > 0) g.gems = bytes[7] > 9 ? 9 : bytes[7];
+  if (bytes[8] > 0) {
+    if (bytes[9] < 3 || bytes[9] > 20) return null;
+    g.timers = bytes[8] > 9 ? 9 : bytes[8];
+    L.timer = bytes[9];
+  }
+  if (g.score == null && g.digit == null && !anyIce && !anyStone && !anyLock && g.gems == null && g.timers == null) return null;
+  L.ice = anyIce ? ice : null;
+  L.stones = anyStone ? stones : null;
+  L.locks = anyLock ? locks : null;
+  L.portals = np > 0 ? portals : null;
+  return L;
+}
+
+/// Everyone who opens a code gets the same first board.
+int codeSeed(String code) {
+  var h = 2166136261;
+  for (final u in code.codeUnits) {
+    h = _imul(h ^ u, 16777619);
+  }
+  return h & 0x3fffffff;
+}
 
 // ---------- one game of one level ----------
 enum Kind { num, stone, gem }

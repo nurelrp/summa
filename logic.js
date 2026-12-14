@@ -262,6 +262,87 @@ export function buildLevels(moves = MOVES) {
 }
 export const LEVELS = buildLevels();
 
+// ---------- levels made by players: a short code holds the whole level ----------
+// Bytes: version, rule, target, moves, score goal ÷ 100, goal digit, its count, gems, ticking bombs, their fuse,
+// the number of portals and two cells for each (r·7+c), the 49 cells by fours of bits
+// (0–2 ice, +3 a lock, 6–7 a stone with 1–2 hits) and a check byte; then base64url. The app (logic.dart) reads the same codes.
+export const RULE_KEYS = ['sum', 'prod', 'mult', 'ladder', 'alt', 'div', 'mirror'];
+export const CUSTOM_LIMITS = {                        // the targets the constructor offers for each rule
+  sum: [6, 30], prod: [4, 72], mult: [3, 12], ladder: [3, 5], alt: [1, 9], div: [1, 4], mirror: [6, 20],
+};
+export const ruleChapter = rule => LEVELS.find(l => l.rule === rule).chapter;   // colours and the rules card
+const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+const checkByte = bytes => (bytes.reduce((a, b) => a + b, 0) & 255) ^ 0x5A;
+
+export function encodeLevel(L) {
+  const g = L.goals, p = L.portals || [];
+  const bytes = [1, RULE_KEYS.indexOf(L.rule), L.target, L.moves, Math.round((g.score || 0) / 100), g.digit?.v || 0, g.digit?.count || 0,
+    g.gems || 0, g.timers || 0, g.timers ? L.timer : 0, p.length];
+  for (const [a, b, c, d] of p) bytes.push(a * N + b, c * N + d);
+  const cell = i => {
+    const r = Math.floor(i / N), c = i % N, st = L.stones?.[r][c] || 0;
+    return st ? 5 + Math.min(st, 2) : Math.min(L.ice?.[r][c] || 0, 2) + (L.locks?.[r][c] ? 3 : 0);
+  };
+  for (let i = 0; i < N * N; i += 2) bytes.push(cell(i) << 4 | (i + 1 < N * N ? cell(i + 1) : 0));
+  bytes.push(checkByte(bytes));
+  let bits = 0, acc = 0, out = '';
+  for (const b of bytes) { acc = acc << 8 | b; bits += 8; while (bits >= 6) { bits -= 6; out += B64[(acc >> bits) & 63]; } acc &= (1 << bits) - 1; }
+  if (bits) out += B64[(acc << (6 - bits)) & 63];
+  return out;
+}
+
+// the level from a code, or null when the code is broken or asks for something the game cannot play
+export function decodeLevel(code) {
+  const s = String(code || '').trim().replace(/^.*[#=]/, '');
+  const bytes = [];
+  let bits = 0, acc = 0;
+  for (const ch of s) {
+    const v = B64.indexOf(ch);
+    if (v < 0) return null;
+    acc = acc << 6 | v; bits += 6;
+    if (bits >= 8) { bits -= 8; bytes.push((acc >> bits) & 255); acc &= (1 << bits) - 1; }
+  }
+  if (bytes.length < 12 || bytes[0] !== 1) return null;
+  const np = bytes[10], need = 11 + np * 2 + 25 + 1;
+  if (np > 3 || bytes.length !== need || checkByte(bytes.slice(0, -1)) !== bytes[need - 1]) return null;
+  const rule = RULE_KEYS[bytes[1]];
+  if (!rule) return null;
+  const [lo, hi] = CUSTOM_LIMITS[rule], target = bytes[2], moves = bytes[3];
+  if (target < lo || target > hi || moves < 5 || moves > 60) return null;
+  const grid = () => Array.from({ length: N }, () => Array(N).fill(0));
+  const ice = grid(), stones = grid(), locks = grid();
+  let anyIce = false, anyStone = false, anyLock = false;
+  for (let i = 0; i < N * N; i++) {
+    const v = (bytes[11 + np * 2 + (i >> 1)] >> (i % 2 ? 0 : 4)) & 15, r = Math.floor(i / N), c = i % N;
+    if (v > 7) return null;
+    if (v >= 6) { stones[r][c] = v - 5; anyStone = true; } else { ice[r][c] = v % 3; locks[r][c] = v >= 3 ? 1 : 0; anyIce ||= v % 3 > 0; anyLock ||= v >= 3; }
+  }
+  const portals = [];
+  for (let k = 0; k < np; k++) {
+    const a = bytes[11 + k * 2], b = bytes[12 + k * 2];
+    if (a >= N * N || b >= N * N || a === b) return null;
+    portals.push([Math.floor(a / N), a % N, Math.floor(b / N), b % N]);
+  }
+  const goals = {};
+  if (bytes[4]) goals.score = bytes[4] * 100;
+  if (bytes[5]) { if (bytes[5] > 9 || !bytes[6]) return null; goals.digit = { v: bytes[5], count: bytes[6] }; }
+  if (anyIce) goals.ice = true;
+  if (anyStone) goals.stones = true;
+  if (anyLock) goals.locks = true;
+  if (bytes[7]) goals.gems = Math.min(bytes[7], 9);
+  if (bytes[8]) { if (bytes[9] < 3 || bytes[9] > 20) return null; goals.timers = Math.min(bytes[8], 9); }
+  if (!Object.keys(goals).length) return null;
+  return { n: 0, chapter: ruleChapter(rule), k: 0, rule, target, moves, goals, custom: true, timer: goals.timers ? bytes[9] : 0,
+    ice: anyIce ? ice : null, stones: anyStone ? stones : null, locks: anyLock ? locks : null, portals: np ? portals : null };
+}
+
+// everyone who opens a code gets the same first board
+export function codeSeed(code) {
+  let h = 2166136261;
+  for (const ch of code) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619) >>> 0; }
+  return h & 0x3fffffff;
+}
+
 // ---------- one game of one level ----------
 const WEIGHTS = {
   sum: [0, 14, 14, 13, 12, 11, 10, 9, 9, 8],

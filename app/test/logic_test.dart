@@ -55,6 +55,20 @@ void main() {
     }
   });
 
+  test('level codes are the same as in the web version', () {
+    for (final cj in fx['codes'] as List) {
+      final n = cj['n'] as int, code = cj['code'] as String;
+      expect(encodeLevel(levels[n - 1]), code, reason: 'code of level $n');
+      expect(codeSeed(code), cj['seed'], reason: 'seed of level $n');
+      final L = decodeLevel('https://summa-ten.vercel.app/#lvl=$code')!;
+      expect(encodeLevel(L), code, reason: 'level $n back from its code');
+      expect(board(Game(L, codeSeed(code))), cj['board'], reason: 'board of level $n from its code');
+    }
+    for (final b in fx['badCodes'] as List) {
+      expect(decodeLevel(b as String), isNull, reason: 'broken code "$b"');
+    }
+  });
+
   test('games play out move by move exactly like the web version', () {
     for (final gj in fx['games'] as List) {
       final n = gj['n'] as int, steps = (gj['steps'] as List).cast<String>();
