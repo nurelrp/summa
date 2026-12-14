@@ -14,7 +14,9 @@ class Save {
   String look = 'classic'; // classic | bright (Settings → Style)
   String? lang; // null = follow the device
   String name = ''; // the leaderboard name
-  int marathon = 0, endless = 0, endlessChains = 0, bonusHints = 0;
+  int marathon = 0, endless = 0, endlessChains = 0, bonusHints = 0, bonusHammers = 0, coins = 0;
+  String skin = 'classic'; // tile colours, bought in the shop
+  List<String> skins = ['classic'];
   String streakLast = '';
   int streakCount = 0, streakBest = 0;
   String missionsDay = '';
@@ -36,6 +38,7 @@ class Save {
   bool _migrated = false;
 
   void fromJson(Map<String, dynamic> j) {
+    _migrated = false;
     Map<String, int> ints(Object? m) => {for (final e in ((m as Map?) ?? {}).entries) '${e.key}': (e.value as num).toInt()};
     stars = ints(j['stars']);
     best = ints(j['best']);
@@ -51,6 +54,10 @@ class Save {
     endless = (j['endless'] as num?)?.toInt() ?? 0;
     endlessChains = (j['endlessChains'] as num?)?.toInt() ?? 0;
     bonusHints = (j['bonusHints'] as num?)?.toInt() ?? 0;
+    bonusHammers = (j['bonusHammers'] as num?)?.toInt() ?? 0;
+    coins = (j['coins'] as num?)?.toInt() ?? 0;
+    skin = j['skin'] is String ? j['skin'] as String : 'classic';
+    skins = [for (final s in (j['skins'] as List?) ?? const ['classic']) '$s'];
     tutorial = j['tutorial'] as bool? ?? false;
     name = j['name'] is String ? j['name'] as String : '';
     final st = j['streak'] as Map?;
@@ -63,8 +70,12 @@ class Save {
     missionsHave = [for (var i = 0; i < 3; i++) i < have.length ? (have[i] as num).toInt() : 0];
     missionsClaimed = m?['claimed'] as bool? ?? false;
     stats = ints(j['stats']);
+    // coins came in 1.4: 5 for every star won before
+    if (j['v'] != null && j['coins'] == null) {
+      coins = stars.values.fold(0, (a, b) => a + b) * 5;
+      _migrated = true;
+    }
     ach = {for (final e in ((j['ach'] as Map?) ?? {}).entries) '${e.key}': '${e.value}'};
-    _migrated = false;
     if (j['v'] == null) {
       // chapter 10 «Плюс-минус» was inserted before the finale: the old levels 91–100 are now 101–110
       for (var n = 100; n >= 91; n--) {
@@ -95,6 +106,10 @@ class Save {
         'endlessChains': endlessChains,
         'streak': {'last': streakLast, 'count': streakCount, 'best': streakBest},
         'bonusHints': bonusHints,
+        'bonusHammers': bonusHammers,
+        'coins': coins,
+        'skin': skin,
+        'skins': skins,
         'missions': {'day': missionsDay, 'have': missionsHave, 'claimed': missionsClaimed},
         'stats': stats,
         'ach': ach,
@@ -108,6 +123,10 @@ class Save {
   int get totalStars => stars.values.fold(0, (a, b) => a + b);
   int stat(String k) => stats[k] ?? 0;
   void addStat(String k, int v) => stats[k] = stat(k) + v;
+  void earn(int n) {
+    coins += n;
+    addStat('coinsEarned', n);
+  }
   int get nextLevel {
     for (final l in levels) {
       if (starsOf(l.n) == 0) return l.n;

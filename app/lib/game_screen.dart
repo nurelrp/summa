@@ -36,6 +36,7 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
   late int seed; // known, so a shared result can link to the very same board
   late Mode mode = widget.mode;
   int hints = 3, hammers = 1, shuffles = 1, undos = 1, hintsUsed = 0;
+  bool paid = false; // coins for marathon and endless are given once a game
   bool busy = false, hammerMode = false, fresh = true, helped = false;
   Snapshot? undoSnap; // the state before the last chain
   List<P> sel = [], hint = [], tut = [];
@@ -90,6 +91,11 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
     }
     game = Game(level, seed);
     gen++;
+    paid = false;
+    if (mode == Mode.level || mode == Mode.daily) {
+      save.addStat('played', 1);
+      save.store();
+    }
     hints = 3;
     hammers = 1;
     shuffles = 1;
@@ -152,17 +158,20 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
     Sfx.buzz(3);
     final s = game.stars();
     if (mode == Mode.daily) {
-      final d = today();
+      final d = today(), got = save.daily.containsKey(d) ? 1 : 15;
       save.daily[d] = math.max(save.daily[d] ?? 0, s);
+      save.earn(got);
       _report(Reporter()..dailyWin());
-      showCard(context, th, dailyWinCard(context, th, game, share: shareDaily(level.n, s, game.score, seed, save.liveStreak)), confetti: true);
+      showCard(context, th, dailyWinCard(context, th, game, share: shareDaily(level.n, s, game.score, seed, save.liveStreak), coins: got), confetti: true);
       return;
     }
     final n = level.n, first = save.starsOf(n) == 0;
+    final gain = (first ? 5 : 0) + 5 * math.max<int>(0, s - save.starsOf(n)), got = gain > 0 ? gain : 1; // new stars pay, a replay gives a coin
+    save.earn(got);
     save.stars['$n'] = math.max(save.starsOf(n), s);
     save.best['$n'] = math.max(save.best['$n'] ?? 0, game.score);
     _report(Reporter()..levelWin(stars: s, noHints: hintsUsed == 0, noHelp: !helped, chapter: level.chapter));
-    showCard(context, th, winCard(context, th, level, game, chapterDone: level.k == 9 && first, share: shareLevel(n, s, game.score, seed)), confetti: true).then((action) {
+    showCard(context, th, winCard(context, th, level, game, chapterDone: level.k == 9 && first, share: shareLevel(n, s, game.score, seed), coins: got), confetti: true).then((action) {
       if (!mounted) return;
       if (action == 'next') Navigator.of(context).pushReplacement(fadeRoute(GameScreen(n: n + 1)));
       if (action == 'again') _restart();
@@ -181,8 +190,11 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
         sfx.lose();
         Sfx.buzz(4);
       }
+      final got = paid ? 0 : game.score ~/ 500;
+      paid = true;
+      if (got > 0) save.earn(got);
       _report(Reporter()..marathonEnd());
-      showCard(context, th, marathonEnd(context, th, game.score, rec ? old : save.marathon, rec), confetti: rec).then((a) {
+      showCard(context, th, marathonEnd(context, th, game.score, rec ? old : save.marathon, rec, coins: got), confetti: rec).then((a) {
         if (!mounted) return;
         if (a == 'again') _restart();
         if (a == 'menu') Navigator.of(context).pop();
@@ -507,7 +519,12 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
     final before = _snapshot();
     final iceBefore = _iceTotal(), gemsBefore = game.gems, defusedBefore = game.defused;
     if (!game.hammer(p.r, p.c)) return;
-    hammers--;
+    if (hammers > 0) {
+      hammers--;
+    } else {
+      save.bonusHammers--; // the level's own hammer goes first, then bought ones
+      save.store();
+    }
     hammerMode = false;
     undoSnap = null;
     helped = true;
@@ -532,7 +549,7 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
   void _toggleHammer() {
     if (!_canPlay()) return;
     if (hammerMode) return setState(() => hammerMode = false);
-    if (hammers == 0) return;
+    if (hammers + save.bonusHammers == 0) return;
     _clearHint();
     _hideTutorial();
     setState(() {
@@ -680,7 +697,13 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
   Future<void> _endlessEnd() async {
     if (busy || endCardOpen) return;
     endCardOpen = true;
-    final a = await showCard(context, th, endlessEnd(context, th, game.score, game.chains));
+    final got = paid ? 0 : game.score ~/ 1000;
+    paid = true;
+    if (got > 0) {
+      save.earn(got);
+      save.store();
+    }
+    final a = await showCard(context, th, endlessEnd(context, th, game.score, game.chains, coins: got));
     endCardOpen = false;
     if (!mounted) return;
     if (a == 'again') _restart();
@@ -942,7 +965,7 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
   Widget _tools() {
     final list = <(Widget, VoidCallback?, int?, bool)>[
       (Icon(Icons.lightbulb_rounded, color: th.ink, size: 24), hintsLeft > 0 ? _hint : null, hintsLeft, false),
-      (Icon(Icons.gavel_rounded, color: th.ink, size: 24), hammers > 0 || hammerMode ? _toggleHammer : null, hammers, hammerMode),
+      (Icon(Icons.gavel_rounded, color: th.ink, size: 24), hammers + save.bonusHammers > 0 || hammerMode ? _toggleHammer : null, hammers + save.bonusHammers, hammerMode),
       (Icon(Icons.shuffle_rounded, color: th.ink, size: 24), shuffles > 0 ? _shuffle : null, shuffles, false),
       if (!freePlay) (Text('↶', style: nunito(24, weight: 900, color: th.ink, height: 1)), _canUndo ? _undo : null, undos, false),
       (

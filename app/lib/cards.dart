@@ -358,7 +358,13 @@ Widget endlessIntro(ChapterTheme th) => Builder(
       ]),
     );
 
-Widget winCard(BuildContext context, ChapterTheme th, Level l, Game g, {required bool chapterDone, required String share}) {
+// "🪙 +15" under the result
+Widget coinsLine(int n, ChapterTheme th) => Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Text(tr('🪙 +$n', '🪙 +$n'), textAlign: TextAlign.center, style: nunito(17, weight: 900, color: th.dark ? gold : const Color(0xFFC48A00))),
+    );
+
+Widget winCard(BuildContext context, ChapterTheme th, Level l, Game g, {required bool chapterDone, required String share, int coins = 0}) {
   final s = g.stars(), last = l.n == levels.length;
   final titles = [tr('Пройдено!', 'Done!'), tr('Хорошо!', 'Good!'), tr('Отлично!', 'Great!'), tr('Великолепно!', 'Superb!')];
   return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -366,6 +372,7 @@ Widget winCard(BuildContext context, ChapterTheme th, Level l, Game g, {required
     _h2(last ? tr('Игра пройдена!', 'You beat the game!') : chapterDone ? tr('Глава «${chName(l.chapter)}» пройдена!', 'Chapter «${chName(l.chapter)}» complete!') : titles[s], th),
     _stars(s, th),
     _stats([(tr('Очки', 'Points'), '${g.score}'), (_movesLeft(), '${g.moves}'), (tr('Рекорд', 'Record'), '${save.best['${l.n}'] ?? g.score}')], th),
+    if (coins > 0) coinsLine(coins, th),
     if (s < 3) _note(tr('Три звезды — если останется хотя бы 30% ходов.', 'Three stars — if at least 30% of the moves are left.'), th),
     _actions(context, [if (!last) (tr('Дальше →', 'Next →'), 'next') else (tr('К уровням', 'Levels'), 'map'), (tr('Ещё раз', 'Again'), 'again'), if (!last) (tr('К уровням', 'Levels'), 'map')], th, share: share),
   ]);
@@ -394,20 +401,22 @@ Widget loseCard(BuildContext context, ChapterTheme th, Level l, Game g) {
   ]);
 }
 
-Widget marathonEnd(BuildContext context, ChapterTheme th, int score, int other, bool record) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+Widget marathonEnd(BuildContext context, ChapterTheme th, int score, int other, bool record, {int coins = 0}) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       _modeIcon('∞', acc, accD),
       _kicker(tr('Марафон окончен', 'Marathon over'), th),
       _h2(record ? tr('Новый рекорд!', 'New record!') : tr('Ходы закончились', 'Out of moves'), th),
       _stats([(tr('Очки', 'Points'), '$score'), (record ? tr('Прошлый рекорд', 'Last record') : tr('Рекорд', 'Record'), '$other')], th),
+      if (coins > 0) coinsLine(coins, th),
       _note(record ? tr('Попробуйте побить его ещё раз.', 'Try to beat it again.') : tr('До рекорда не хватило ${count(other - score, 'очка', 'очков', 'очков', 'point', 'points')}.', '${count(other - score, '', '', '', 'point', 'points')} short of the record.'), th),
       _actions(context, [(tr('Ещё раз', 'Again'), 'again'), (tr('В меню', 'Menu'), 'menu')], th, share: shareMarathon(score), post: ('marathon', score)),
     ]);
 
-Widget dailyWinCard(BuildContext context, ChapterTheme th, Game g, {required String share}) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+Widget dailyWinCard(BuildContext context, ChapterTheme th, Game g, {required String share, int coins = 0}) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       _kicker(tr('Задача дня', 'Daily puzzle'), th),
       _h2(tr('Решено!', 'Solved!'), th),
       _stars(g.stars(), th),
       _stats([(tr('Очки', 'Points'), '${g.score}'), (_movesLeft(), '${g.moves}'), (tr('Серия', 'Streak'), '🔥 ${save.liveStreak}')], th),
+      if (coins > 0) coinsLine(coins, th),
       _note(
           '${tr('Дней подряд: ${save.liveStreak}, лучшая серия: ${save.streakBest}.', 'Days in a row: ${save.liveStreak}, best streak: ${save.streakBest}.')}\n${tr('Новая задача появится завтра.', 'A new puzzle tomorrow.')}',
           th),

@@ -21,8 +21,8 @@ TextStyle nunito(double size, {int weight = 800, Color? color, double? height, d
       letterSpacing: spacing,
     );
 
-// digit colours: face and bottom edge
-const digitColors = <int, (Color, Color)>{
+// digit colours: face and bottom edge (the classic set; the shop sells others, see skins)
+const _classic = <int, (Color, Color)>{
   1: (Color(0xFF3DB33D), Color(0xFF2A8A2A)),
   2: (Color(0xFF1E9BE8), Color(0xFF1577B5)),
   3: (Color(0xFFA560E8), Color(0xFF7F42BF)),
@@ -33,7 +33,33 @@ const digitColors = <int, (Color, Color)>{
   8: (Color(0xFF14B8A6), Color(0xFF0C8A7C)),
   9: (Color(0xFFE8559E), Color(0xFFBC3A7B)),
 };
-Color digitText(int v) => v == 6 ? const Color(0xFF5A3F00) : Colors.white;
+// tile colour sets sold in the shop; the same as SKINS in ui.js
+class Skin {
+  final int price;
+  final Map<int, (Color, Color)> colors;
+  final Map<int, Color> ink; // digits with dark text
+  const Skin(this.price, this.colors, [this.ink = const {}]);
+}
+
+(Color, Color) _c(int f, int d) => (Color(f), Color(d));
+final skins = <String, Skin>{
+  'classic': const Skin(0, _classic, {6: Color(0xFF5A3F00)}),
+  'pastel': Skin(150, {
+    1: _c(0xFF7FD8A4, 0xFF4FB07C), 2: _c(0xFF7CC4F4, 0xFF4A9AD0), 3: _c(0xFFC3A3F3, 0xFF9A78D6), 4: _c(0xFFFFB877, 0xFFE08F4A), 5: _c(0xFFFF8F8A, 0xFFD9635E),
+    6: _c(0xFFFFE27A, 0xFFD9B843), 7: _c(0xFF8EA6F0, 0xFF5F78CC), 8: _c(0xFF6FDCCF, 0xFF3FB3A6), 9: _c(0xFFF7A1C9, 0xFFD474A2),
+  }, const {1: Color(0xFF1D5135), 2: Color(0xFF173F5C), 3: Color(0xFF3D2566), 4: Color(0xFF5C3410), 5: Color(0xFF5C1D1A), 6: Color(0xFF5A4600), 7: Color(0xFF1C2A5C), 8: Color(0xFF124A43), 9: Color(0xFF5C1C3B)}),
+  'neon': Skin(250, {
+    1: _c(0xFF00C853, 0xFF008C3A), 2: _c(0xFF00B0FF, 0xFF0081CC), 3: _c(0xFFD500F9, 0xFF9E00B8), 4: _c(0xFFFF6D00, 0xFFC45400), 5: _c(0xFFFF1744, 0xFFC4002E),
+    6: _c(0xFFFFD600, 0xFFC7A600), 7: _c(0xFF2979FF, 0xFF0050CC), 8: _c(0xFF1DE9B6, 0xFF00B386), 9: _c(0xFFF50057, 0xFFB80041),
+  }, const {6: Color(0xFF4A3D00), 8: Color(0xFF003D2E)}),
+  'night': Skin(200, {
+    1: _c(0xFF2E6B3F, 0xFF1B4427), 2: _c(0xFF24578A, 0xFF163A5F), 3: _c(0xFF5B3A8C, 0xFF3C2560), 4: _c(0xFF8A5222, 0xFF5E3714), 5: _c(0xFF8A2E2B, 0xFF5E1C1A),
+    6: _c(0xFF8A7020, 0xFF5E4C12), 7: _c(0xFF2B3F8A, 0xFF1A285E), 8: _c(0xFF1F6E66, 0xFF124741), 9: _c(0xFF8A2F5C, 0xFF5E1D3D),
+  }),
+};
+Skin get skin => skins[save.skin] ?? skins['classic']!;
+Map<int, (Color, Color)> get digitColors => skin.colors;
+Color digitText(int v) => skin.ink[v] ?? Colors.white;
 
 // chapter colours and icons
 const chColors = [

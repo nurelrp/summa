@@ -98,7 +98,8 @@ class Reporter {
     if (!save.missionsClaimed && tasksDone == 3) {
       save
         ..missionsClaimed = true
-        ..bonusHints += 1;
+        ..bonusHints += 1
+        ..earn(20);
       toasts.add(tr('✅ Все задания выполнены! +1 подсказка', '✅ All tasks done! +1 hint'));
       _events.add('tasks');
     }
@@ -128,7 +129,9 @@ class Reporter {
   }
 
   void levelWin({required int stars, required bool noHints, required bool noHelp, required int chapter}) {
-    save.addStat('levelsWon', 1);
+    save
+      ..addStat('levelsWon', 1)
+      ..addStat('w$chapter', 1);
     _task('levels', 1);
     if (stars == 3) _task('stars3', 1);
     if (noHints) _task('nohint', 1);
@@ -182,6 +185,7 @@ class Reporter {
     for (final a in achList) {
       if (earned[a.id] == true && !save.ach.containsKey(a.id)) {
         save.ach[a.id] = today();
+        save.earn(10);
         toasts.add(tr('🏆 Достижение: ${a.ru}', '🏆 Achievement: ${a.en}'));
       }
     }

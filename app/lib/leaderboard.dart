@@ -320,13 +320,14 @@ class _LeaderboardCardState extends State<LeaderboardCard> {
 }
 
 // leaving endless mode: the result, with a way to put it on the leaderboard
-Widget endlessEnd(BuildContext context, ChapterTheme th, int score, int chains) => Column(
+Widget endlessEnd(BuildContext context, ChapterTheme th, int score, int chains, {int coins = 0}) => Column(
   crossAxisAlignment: CrossAxisAlignment.stretch,
   children: [
     _modeIcon('🧘', const Color(0xFF14B8A6), const Color(0xFF0C8A7C), size: 30),
     _kicker(tr('Бесконечная игра', 'Endless'), th),
     _h2(tr('Игра окончена', 'Game over'), th),
     _stats([(tr('Очки', 'Points'), '$score'), (tr('Цепочек', 'Chains'), '$chains'), (tr('Рекорд', 'Record'), '${save.endless}')], th),
+    if (coins > 0) coinsLine(coins, th),
     _actions(context, [(tr('В меню', 'Menu'), 'menu'), (tr('Ещё раз', 'Again'), 'again')], th, share: score > 0 ? shareEndless(score) : null, post: ('endless', score)),
   ],
 );

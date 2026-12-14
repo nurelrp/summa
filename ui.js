@@ -56,7 +56,8 @@ const STATS0 = { chains: 0, bombs: 0, defused: 0, ice: 0, locks: 0, gems: 0, lon
 const save = (() => {
   const base = {
     v: 2, stars: {}, best: {}, seen: {}, daily: {}, sound: true, music: false, vibrate: true, theme: 'auto', look: 'classic', lang: null,
-    marathon: 0, endless: 0, endlessChains: 0, streak: { last: '', count: 0, best: 0 }, bonusHints: 0,
+    marathon: 0, endless: 0, endlessChains: 0, streak: { last: '', count: 0, best: 0 }, bonusHints: 0, bonusHammers: 0,
+    coins: 0, skin: 'classic', skins: ['classic'],
     missions: { day: '', have: [0, 0, 0], claimed: false }, stats: { ...STATS0 }, ach: {}, tutorial: false, name: '',
   };
   let s;
@@ -72,6 +73,7 @@ const save = (() => {
     s.v = 2;
   }
   const out = { ...base, ...s };
+  if (s.v && s.coins === undefined) out.coins = Object.values(out.stars).reduce((a, b) => a + b, 0) * 5;   // coins came in 1.4: 5 for every star won before
   for (const k of ['streak', 'missions', 'stats']) out[k] = { ...base[k], ...(s[k] || {}) };
   if (old) try { localStorage.setItem(SAVE_KEY, JSON.stringify(out)); } catch { /* private mode */ }
   return out;
@@ -224,6 +226,7 @@ function menu() {
   $('#tasks-n').textContent = `${done}/3`;
   $('#tasks').classList.toggle('done', done === 3);
   $('#achs-n').textContent = `${Object.keys(save.ach).length}/${ACH.length}`;
+  $('#coins-n').textContent = t('coins', save.coins);
   $('#ch-row').innerHTML = CHAPTERS.map((_, i) => chi(i)).join('');
   setChapterColor(0); setTheme(null);
   $('#play').textContent = totalStars() ? t('cont') : t('play');
@@ -266,6 +269,7 @@ function map() {
 }
 
 // ---------- the game screen ----------
+let paid = false;                                       // coins for marathon and endless are given once a game
 let game = null, level = null, hints = HINTS, hammers = HAMMERS, shuffles = SHUFFLES, undos = UNDOS, busy = false, hammerMode = false;
 let mode = 'level';                                    // 'level', 'daily', 'marathon' or 'endless'
 let seed = 0, snap = null, used = null, recAtStart = 0, recToasted = false, challenge = null;
@@ -316,6 +320,8 @@ function begin(L, s) {
   game = new Game(level, seed);
   hints = HINTS; hammers = HAMMERS; shuffles = SHUFFLES; undos = UNDOS; snap = null; busy = false; sel = []; setHammer(false);
   used = { hint: 0, undo: 0, boost: 0 };
+  paid = false;
+  if (!noGoals()) { save.stats.played = (save.stats.played || 0) + 1; store(); }
   recAtStart = save.endless; recToasted = false;
   window.summa.game = game;
   setTitle();
@@ -410,8 +416,8 @@ function updateHud() {
   if (sc.textContent !== String(game.score)) { sc.textContent = game.score; sc.classList.remove('up'); void sc.offsetWidth; sc.classList.add('up'); }
   $('#hint-n').textContent = hints + save.bonusHints;
   $('#hint').disabled = !(hints + save.bonusHints);
-  $('#hammer-n').textContent = hammers;
-  $('#hammer').disabled = !hammers && !hammerMode;
+  $('#hammer-n').textContent = hammers + save.bonusHammers;
+  $('#hammer').disabled = !(hammers + save.bonusHammers) && !hammerMode;
   $('#shuffle-n').textContent = shuffles;
   $('#shuffle').disabled = !shuffles;
   $('#undo').hidden = noGoals();
@@ -698,7 +704,8 @@ function useHammer(e) {
   const ice0 = iceSum();
   const ev = game.hammer(r, c);
   if (!ev) return;
-  hammers--; setHammer(false); snap = null; used.boost++;
+  if (hammers) hammers--; else { save.bonusHammers--; store(); }   // the level's own hammer goes first, then bought ones
+  setHammer(false); snap = null; used.boost++;
   const gone = ice0 - iceSum();
   if (gone) { save.stats.ice += gone; progress('ice', gone); checkAch(); store(); }
   sfx.hammer(); vibrate('hammer');
@@ -712,7 +719,7 @@ function useHammer(e) {
 $('#hammer').onclick = () => {
   if (busy || !game || game.won() || game.lost()) return;
   if (hammerMode) return setHammer(false);
-  if (!hammers) return;
+  if (!(hammers + save.bonusHammers)) return;
   clearHint(); clearSel(); setHammer(true);
   toast(t('hammerTap'));
 };
@@ -865,6 +872,7 @@ function progress(id, amount = 1) {
   if (!m.claimed && list.every((k, j) => m.have[j] >= TASKS[k][1])) {
     m.claimed = true; save.bonusHints += 1;
     toast(t('tasksAll'), true);
+    earn(20);
     unlock('tasks');
     if (game && screen === 'game') updateHud();
   }
@@ -892,7 +900,7 @@ const ACH = [
 ];
 function unlock(id, quiet = false) {
   if (save.ach[id]) return;
-  save.ach[id] = today(); store();
+  save.ach[id] = today(); earn(10);
   if (!quiet) { toast(t('achToast', t('ach.' + id)[0]), true); sfx.ach(); }
 }
 function checkAch(quiet = false) {
@@ -920,6 +928,82 @@ function achCard() {
   openCard(`<p class="kicker">${t('ofTotal', got, ACH.length)}</p><h2>${t('achBtn')}</h2>
     <div class="ach-grid">${items}</div>
     <div class="actions"><button class="btn" data-close data-go>${t('gotIt')}</button></div>`);
+}
+
+// ---------- coins, the shop and statistics ----------
+function earn(n) {
+  save.coins += n;
+  save.stats.coinsEarned = (save.stats.coinsEarned || 0) + n;
+  store();
+}
+// tile colours sold in the shop: [face, shadow, text] for the digits 1…9
+const SKINS = {
+  classic: { price: 0, c: [null, ['#3db33d', '#2a8a2a'], ['#1e9be8', '#1577b5'], ['#a560e8', '#7f42bf'], ['#ff8a1f', '#d16a08'], ['#f2453d', '#c02c25'], ['#ffc21a', '#d49c00', '#5a3f00'], ['#2d5bd8', '#1e42a8'], ['#14b8a6', '#0c8a7c'], ['#e8559e', '#bc3a7b']] },
+  pastel: { price: 150, c: [null, ['#7fd8a4', '#4fb07c', '#1d5135'], ['#7cc4f4', '#4a9ad0', '#173f5c'], ['#c3a3f3', '#9a78d6', '#3d2566'], ['#ffb877', '#e08f4a', '#5c3410'], ['#ff8f8a', '#d9635e', '#5c1d1a'], ['#ffe27a', '#d9b843', '#5a4600'], ['#8ea6f0', '#5f78cc', '#1c2a5c'], ['#6fdccf', '#3fb3a6', '#124a43'], ['#f7a1c9', '#d474a2', '#5c1c3b']] },
+  neon: { price: 250, c: [null, ['#00c853', '#008c3a'], ['#00b0ff', '#0081cc'], ['#d500f9', '#9e00b8'], ['#ff6d00', '#c45400'], ['#ff1744', '#c4002e'], ['#ffd600', '#c7a600', '#4a3d00'], ['#2979ff', '#0050cc'], ['#1de9b6', '#00b386', '#003d2e'], ['#f50057', '#b80041']] },
+  night: { price: 200, c: [null, ['#2e6b3f', '#1b4427'], ['#24578a', '#163a5f'], ['#5b3a8c', '#3c2560'], ['#8a5222', '#5e3714'], ['#8a2e2b', '#5e1c1a'], ['#8a7020', '#5e4c12'], ['#2b3f8a', '#1a285e'], ['#1f6e66', '#124741'], ['#8a2f5c', '#5e1d3d']] },
+};
+const skinStyle = (k, v) => { const [f, d, ink = '#fff'] = SKINS[k].c[v]; return `--f:${f};--d:${d};color:${ink}`; };
+function applySkin() {
+  if (!SKINS[save.skin]) save.skin = 'classic';
+  let el = document.getElementById('skin-css');
+  if (!el) { el = document.createElement('style'); el.id = 'skin-css'; document.head.append(el); }
+  el.textContent = save.skin === 'classic' ? '' : [1, 2, 3, 4, 5, 6, 7, 8, 9]
+    .map(v => `.tile:not(.bomb)[data-v="${v}"] .face, .demo .mt[data-v="${v}"] { ${skinStyle(save.skin, v)} }`).join('\n');
+}
+applySkin();
+const ITEMS = [['hint', '💡', 30], ['hammer', '🔨', 40]];
+function shopCard() {
+  const have = { hint: save.bonusHints, hammer: save.bonusHammers };
+  const items = ITEMS.map(([id, e, price]) => `<li><span class="mi">${e}</span><div><b>${t('item.' + id)[0]}</b><small>${t('item.' + id)[1]} · ${t('have', have[id])}</small></div>
+    <button class="btn slim" data-buy="${id}" ${save.coins < price ? 'disabled' : ''}>${t('price', price)}</button></li>`).join('');
+  const skins = Object.entries(SKINS).map(([k, sk]) => {
+    const own = save.skins.includes(k) || !sk.price, on = save.skin === k;
+    const tiles = [1, 2, 3, 4, 5, 6, 7, 8, 9].map(v => `<span class="mt" style="${skinStyle(k, v)}">${v}</span>`).join('');
+    const btn = on ? `<button class="btn ghost slim" disabled>${t('chosen')}</button>`
+      : own ? `<button class="btn ghost slim" data-skin="${k}">${t('choose')}</button>`
+      : `<button class="btn slim" data-skin="${k}" ${save.coins < sk.price ? 'disabled' : ''}>${t('price', sk.price)}</button>`;
+    return `<li class="skin${on ? ' on' : ''}"><div><b>${t('skin.' + k)}</b><div class="skin-tiles">${tiles}</div></div>${btn}</li>`;
+  }).join('');
+  openCard(`<span class="chi c3">🪙</span><p class="kicker">${t('coins', save.coins)}</p><h2>${t('shopBtn')}</h2>
+    <p class="tip">${t('shopText')}</p><ul class="shop">${items}</ul>
+    <h3 class="shop-h">${t('skinsTitle')}</h3><ul class="shop">${skins}</ul>
+    <div class="actions"><button class="btn ghost" data-close>${t('done')}</button></div>`, card => {
+    card.querySelectorAll('[data-buy]').forEach(b => b.onclick = () => {
+      const [id, , price] = ITEMS.find(x => x[0] === b.dataset.buy);
+      if (save.coins < price) return toast(t('notEnough'));
+      save.coins -= price;
+      if (id === 'hint') save.bonusHints++; else save.bonusHammers++;
+      store(); sfx.ok(3); toast(t('bought'));
+      if (game && screen === 'game') updateHud();
+      shopCard();
+    });
+    card.querySelectorAll('[data-skin]').forEach(b => b.onclick = () => {
+      const k = b.dataset.skin, sk = SKINS[k];
+      if (!save.skins.includes(k) && sk.price) {
+        if (save.coins < sk.price) return toast(t('notEnough'));
+        save.coins -= sk.price; save.skins.push(k); sfx.ok(4); toast(t('bought'));
+      }
+      save.skin = k; store(); applySkin(); shopCard();
+    });
+    card.querySelector('[data-close]').onclick = () => { closeCard(); if (screen === 'menu') menu(); };
+  });
+}
+function statsCard() {
+  const st = save.stats;
+  let fav = -1, favN = 0;
+  CHAPTERS.forEach((_, ci) => { if ((st['w' + ci] || 0) > favN) { favN = st['w' + ci]; fav = ci; } });
+  const rows = [
+    ['played', st.played || 0], ['levelsWon', st.levelsWon], ['stars', `${totalStars()} / ${MAX_STARS}`], ['chains', st.chains], ['longest', st.longest],
+    ['bombs', st.bombs], ['defused', st.defused], ['ice', st.ice], ['locks', st.locks], ['gems', st.gems],
+    ['streak', save.streak.best], ['marathon', save.marathon], ['endless', save.endless], ['coinsEarned', st.coinsEarned || 0],
+  ];
+  openCard(`<span class="chi c7">📊</span><h2>${t('statsBtn')}</h2>
+    ${fav >= 0 ? `<div class="fav">${chi(fav)}<div><small>${t('st.fav')}</small><b>${chName(fav)}</b><small>${t('favWins', favN)}</small></div></div>` : ''}
+    <ul class="statlist">${rows.map(([k, v]) => `<li><span>${t('st.' + k)}</span><b>${typeof v === 'number' ? fmt(v) : v}</b></li>`).join('')}</ul>
+    <div class="actions"><button class="btn ghost" data-close>${t('done')}</button></div>`, card => {
+    card.querySelector('[data-close]').onclick = closeCard;
+  });
 }
 
 // ---------- sharing and friend challenges ----------
@@ -1044,8 +1128,11 @@ const esc = x => String(x).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;'
 // leaving endless mode: the result, with a way to put it on the leaderboard
 function endlessEnd() {
   endlessSave();
+  const got = paid ? 0 : Math.floor(game.score / 1000); paid = true;
+  if (got) earn(got);
   openCard(`<span class="chi c0 zen">🧘</span><p class="kicker">${t('endless')}</p><h2>${t('endlessOver')}</h2>
     <div class="stats"><div><small>${t('points')}</small><b>${game.score}</b></div><div><small>${t('chainsStat')}</small><b>${game.chains}</b></div><div><small>${t('recordStat')}</small><b>${save.endless}</b></div></div>
+    ${got ? `<p class="coins-won">${t('coinsWon', got)}</p>` : ''}
     <div class="actions"><button class="btn" data-menu>${t('toMenu')}</button>
       <div class="row"><button class="btn ghost" data-again>${t('again')}</button>${postBtn('endless', game.score)}</div></div>`, card => {
     card.querySelector('[data-menu]').onclick = () => { closeCard(); menu(); };
@@ -1062,7 +1149,10 @@ function win() {
   if (mode === 'daily') return dailyWin();
   const s = game.stars(), n = level.n;
   const first = !starsOf(n);
+  const got = (first ? 5 : 0) + 5 * Math.max(0, s - starsOf(n)) || 1;   // new stars pay, a replay gives a coin
   save.stars[n] = Math.max(starsOf(n), s);
+  save.stats['w' + level.chapter] = (save.stats['w' + level.chapter] || 0) + 1;
+  earn(got);
   save.best[n] = Math.max(save.best[n] || 0, game.score);
   progress('levels');
   if (s === 3) progress('stars3');
@@ -1078,6 +1168,7 @@ function win() {
     <h2>${last ? t('gameDone') : chapterDone ? t('chapterDone', chName(level.chapter)) : t('winTitles')[s]}</h2>
     ${starsHtml(s)}
     <div class="stats"><div><small>${t('points')}</small><b>${game.score}</b></div><div><small>${t('movesLeftStat')}</small><b>${game.moves}</b></div><div><small>${t('recordStat')}</small><b>${save.best[n]}</b></div></div>
+    <p class="coins-won">${t('coinsWon', got)}</p>
     ${challengeHtml(true)}
     ${s < 3 ? `<p class="tip">${t('tip3')}</p>` : ''}
     <div class="actions">
@@ -1092,7 +1183,9 @@ function win() {
 }
 function dailyWin() {
   const s = game.stars(), d = today(), st = save.streak;
+  const got = save.daily[d] ? 1 : 15;
   save.daily[d] = Math.max(save.daily[d] || 0, s);
+  earn(got);
   if (st.last !== d) {                                 // the streak grows once a day
     st.count = st.last === dateOf(dayNum() - 1) ? st.count + 1 : 1;
     st.last = d; st.best = Math.max(st.best, st.count);
@@ -1104,6 +1197,7 @@ function dailyWin() {
   openCard(`<p class="kicker">${t('daily')}</p><h2>${t('solved')}</h2>
     ${starsHtml(s)}
     <div class="stats"><div><small>${t('points')}</small><b>${game.score}</b></div><div><small>${t('movesLeftStat')}</small><b>${game.moves}</b></div><div><small>${t('streakStat')}</small><b>🔥 ${st.count}</b></div></div>
+    <p class="coins-won">${t('coinsWon', got)}</p>
     <p class="tip">${t('newTomorrow')}</p>
     <div class="actions"><button class="btn" data-menu>${t('toMenu')}</button>
       <div class="row"><button class="btn ghost" data-again>${t('again')}</button><button class="btn ghost slim" data-share="daily">📣 ${t('share')}</button></div>
@@ -1117,9 +1211,12 @@ function marathonEnd() {
   const old = save.marathon;
   if (rec) { save.marathon = game.score; sfx.win(); confetti(); vibrate('win'); } else { sfx.lose(); vibrate('lose'); }
   progress('marathon');
+  const got = paid ? 0 : Math.floor(game.score / 500); paid = true;
+  if (got) earn(got);
   checkAch(); store();
   openCard(`<span class="chi c0">∞</span><p class="kicker">${t('marathonOver')}</p><h2>${rec ? t('newRecord') : t('outOfMoves')}</h2>
     <div class="stats"><div><small>${t('points')}</small><b>${game.score}</b></div><div><small>${rec ? t('prevRecord') : t('recordStat')}</small><b>${rec ? old : save.marathon}</b></div></div>
+    ${got ? `<p class="coins-won">${t('coinsWon', got)}</p>` : ''}
     <p class="tip">${rec ? t('beatAgain') : t('shortOf', save.marathon - game.score)}</p>
     <div class="actions"><button class="btn" data-again>${t('again')}</button>
       <div class="row"><button class="btn ghost" data-menu>${t('toMenu')}</button>${save.marathon ? `<button class="btn ghost slim" data-share="marathon">📣 ${t('share')}</button>` : ''}</div>
@@ -1196,6 +1293,8 @@ $('#endless').onclick = startEndless;
 $('#daily').onclick = startDaily;
 $('#tasks').onclick = tasksCard;
 $('#achs').onclick = achCard;
+$('#shop').onclick = shopCard;
+$('#stats').onclick = statsCard;
 $('#lb').onclick = () => lbCard();
 $('#settings-m').onclick = settingsCard;
 $('#settings').onclick = () => { if (!busy) settingsCard(); };

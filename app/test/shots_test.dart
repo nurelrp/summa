@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:summa/game_screen.dart';
 import 'package:summa/save.dart';
+import 'package:summa/shop.dart';
 import 'package:summa/theme.dart';
 
 Future<void> _font(String family, String path) async {
@@ -54,6 +55,13 @@ void main() {
         }
         if (autoUpdateGoldenFiles) await expectLater(find.byType(MaterialApp), matchesGoldenFile('shots/level$n-$theme.png'));
       }
+      save
+        ..coins = 260
+        ..skins.add('pastel')
+        ..stats.addAll({'chains': 1234, 'longest': 9, 'levelsWon': 57, 'w12': 9, 'w3': 4, 'coinsEarned': 640});
+      Widget page(Widget Function(BuildContext) b) => Builder(builder: (c) => Scaffold(backgroundColor: baseTheme.bg, body: SafeArea(child: SingleChildScrollView(padding: const EdgeInsets.all(20), child: b(c)))));
+      await shot(t, page((c) => ShopCard(baseTheme)), 'shop-$theme');
+      await shot(t, page((c) => statsCard(c, baseTheme)), 'stats-$theme');
       await t.pumpWidget(const SizedBox());
       await t.pump(const Duration(seconds: 2));
     });

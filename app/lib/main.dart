@@ -7,6 +7,7 @@ import 'game_screen.dart';
 import 'logic.dart';
 import 'progress.dart';
 import 'save.dart';
+import 'shop.dart';
 import 'sound.dart';
 import 'strings.dart';
 import 'theme.dart';
@@ -165,6 +166,15 @@ class _MenuScreenState extends State<MenuScreen> with SingleTickerProviderStateM
                     })),
                     const SizedBox(width: 10),
                     Expanded(child: _wide('🏆', tr('Достижения', 'Achievements'), '${save.ach.length}/${achList.length}', false, () => showCard(context, th, achievementsCard(context, th)))),
+                  ]),
+                  const SizedBox(height: 10),
+                  Row(children: [
+                    Expanded(child: _wide('🪙', tr('Магазин', 'Shop'), grouped(save.coins), false, () async {
+                      await showCard(context, th, ShopCard(th));
+                      if (mounted) setState(() {});
+                    })),
+                    const SizedBox(width: 10),
+                    Expanded(child: _wide('📊', tr('Статистика', 'Statistics'), tr('Ваши рекорды', 'Your records'), false, () => showCard(context, th, statsCard(context, th)))),
                   ]),
                   const SizedBox(height: 10),
                   _wide('🏅', tr('Рекорды', 'Leaderboard'), tr('Задача дня, марафон, бесконечная', 'Daily, marathon, endless'), false, () => showCard(context, th, LeaderboardCard(th: th))),
