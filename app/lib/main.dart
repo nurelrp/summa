@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'cards.dart';
 import 'cloud.dart';
+import 'ctor.dart';
 import 'game_screen.dart';
 import 'logic.dart';
 import 'progress.dart';
@@ -203,6 +204,8 @@ class _MenuScreenState extends State<MenuScreen> with SingleTickerProviderStateM
                     const SizedBox(width: 10),
                     Expanded(child: _wide('🏅', tr('Рекорды', 'Leaderboard'), tr('Марафон и другие', 'Marathon and more'), false, () => showCard(context, th, LeaderboardCard(th: th)))),
                   ]),
+                  const SizedBox(height: 10),
+                  _wide('🛠️', tr('Конструктор уровней', 'Level constructor'), tr('Соберите уровень и отправьте код', 'Build a level, send its code'), false, () => _open(const ConstructorScreen())),
                   const SizedBox(height: 18),
                   if (total > 0)
                     Container(

@@ -13,12 +13,13 @@ import 'theme.dart';
 import 'widgets.dart';
 import 'cards.dart';
 
-enum Mode { level, marathon, daily, endless }
+enum Mode { level, marathon, daily, endless, custom } // custom: a level from the constructor, opened by its code
 
 class GameScreen extends StatefulWidget {
   final Mode mode;
   final int n; // level number for Mode.level
-  const GameScreen({super.key, this.mode = Mode.level, this.n = 1});
+  final String code; // the level code for Mode.custom
+  const GameScreen({super.key, this.mode = Mode.level, this.n = 1, this.code = ''});
   @override
   State<GameScreen> createState() => _GameScreenState();
 }
@@ -74,12 +75,14 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
   }
 
   void _begin() {
-    seed = mode == Mode.daily ? dayNum() : 1 + math.Random().nextInt(0x3fffffff);
+    seed = mode == Mode.daily ? dayNum() : mode == Mode.custom ? codeSeed(widget.code) : 1 + math.Random().nextInt(0x3fffffff);
     switch (mode) {
       case Mode.level:
         level = levels[widget.n - 1];
       case Mode.daily:
         level = dailyLevel();
+      case Mode.custom:
+        level = decodeLevel(widget.code) ?? levels[0];
       case Mode.marathon:
         level = Level(0, 0, 0, 30)..marathon = true;
         level.target = 12;
@@ -133,9 +136,9 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
       showCard(context, th, endless ? endlessIntro(th) : marathonIntro(th));
       return;
     }
-    final first = !save.seen.contains(level.chapter);
-    showCard(context, th, introCard(context, th, level, game, chapterIntro: first, daily: mode == Mode.daily)).then((_) {
-      save.seen.add(level.chapter);
+    final custom = mode == Mode.custom, first = !custom && !save.seen.contains(level.chapter);
+    showCard(context, th, introCard(context, th, level, game, chapterIntro: first, daily: mode == Mode.daily, custom: custom)).then((_) {
+      if (!custom) save.seen.add(level.chapter);
       save.store();
       _showTutorial();
     });
@@ -157,6 +160,15 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
     sfx.win();
     Sfx.buzz(3);
     final s = game.stars();
+    if (mode == Mode.custom) {
+      // a player's level gives no stars, coins or league points
+      showCard(context, th, customWinCard(context, th, game, share: shareCustom(widget.code, s, game.score)), confetti: true).then((a) {
+        if (!mounted) return;
+        if (a == 'again') _restart();
+        if (a == 'edit' || a == 'menu') Navigator.of(context).pop(a);
+      });
+      return;
+    }
     if (mode == Mode.daily) {
       final d = today(), got = save.daily.containsKey(d) ? 1 : 15;
       save.daily[d] = math.max(save.daily[d] ?? 0, s);
@@ -209,7 +221,7 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
     showCard(context, th, loseCard(context, th, level, game)).then((a) {
       if (!mounted) return;
       if (a == 'again') _restart();
-      if (a == 'map') Navigator.of(context).pop();
+      if (a == 'map') Navigator.of(context).pop(mode == Mode.custom ? 'edit' : null);
     });
   }
 
@@ -723,10 +735,12 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
       Mode.endless => tr('Бесконечная игра', 'Endless'),
       Mode.daily => '${tr('Задача дня', 'Daily puzzle')} · ${level.n}',
       Mode.level => tr('Уровень ${level.n}', 'Level ${level.n}'),
+      Mode.custom => tr('Свой уровень', 'Custom level'),
     };
     final sub = switch (mode) {
       Mode.marathon => tr('Рекорд: ${save.marathon}', 'Record: ${save.marathon}'),
       Mode.endless => tr('Рекорд: ${save.endless}', 'Record: ${save.endless}'),
+      Mode.custom => tr('Уровень из конструктора', 'Constructor level'),
       _ => tr('Глава ${level.chapter + 1} · ${chName(level.chapter)}', 'Chapter ${level.chapter + 1} · ${chName(level.chapter)}'),
     };
     return Row(

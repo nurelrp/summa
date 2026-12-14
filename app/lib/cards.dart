@@ -295,8 +295,10 @@ String _date(DateTime d) => '${d.day.toString().padLeft(2, '0')}.${d.month.toStr
 String _movesLeft() => tr('Ходов осталось', 'Moves left');
 
 // ---------- the cards ----------
-Widget introCard(BuildContext context, ChapterTheme th, Level l, Game g, {required bool chapterIntro, bool daily = false}) {
-  final kicker = daily
+Widget introCard(BuildContext context, ChapterTheme th, Level l, Game g, {required bool chapterIntro, bool daily = false, bool custom = false}) {
+  final kicker = custom
+      ? tr('Уровень из конструктора', 'Constructor level')
+      : daily
       ? '${tr('Задача дня', 'Daily puzzle')} · ${_date(DateTime.now())}'
       : chapterIntro
           ? tr('Новая глава · ${l.chapter + 1}', 'New chapter · ${l.chapter + 1}')
@@ -304,7 +306,7 @@ Widget introCard(BuildContext context, ChapterTheme th, Level l, Game g, {requir
   return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
     _icon(l.chapter),
     _kicker(kicker, th),
-    _h2(chapterIntro ? chName(l.chapter) : tr('Уровень ${l.n}', 'Level ${l.n}'), th),
+    _h2(chapterIntro ? chName(l.chapter) : custom ? tr('Свой уровень', 'Custom level') : tr('Уровень ${l.n}', 'Level ${l.n}'), th),
     if (chapterIntro) ...[Demo(l.chapter, th), _gap()],
     if (chapterIntro && l.chapter == 0) ...[
       _p(tr('Проведите пальцем по соседним плиткам — по горизонтали, вертикали или диагонали. Отпустите, когда условие выполнено.',
@@ -387,7 +389,7 @@ Widget winCard(BuildContext context, ChapterTheme th, Level l, Game g, {required
 Widget loseCard(BuildContext context, ChapterTheme th, Level l, Game g) {
   final boom = g.boom;
   return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-    _kicker(tr('Уровень ${l.n}', 'Level ${l.n}'), th),
+    _kicker(l.custom ? tr('Свой уровень', 'Custom level') : tr('Уровень ${l.n}', 'Level ${l.n}'), th),
     _h2(boom ? tr('Бомба взорвалась!', 'The bomb went off!') : tr('Ходы закончились', 'Out of moves'), th),
     _p(boom
         ? tr('Счётчик часовой бомбы дошёл до нуля. Убирайте плитки с таймером раньше — особенно красные.', 'A time bomb counter reached zero. Clear the tiles with a timer earlier — the red ones first.')
@@ -403,9 +405,22 @@ Widget loseCard(BuildContext context, ChapterTheme th, Level l, Game g) {
       ),
     _gap(4),
     _note(tr('Совет: длинные цепочки дают бомбы, а молоток выручает в трудную минуту.', 'Tip: long chains make bombs, and the hammer helps in a tight spot.'), th),
-    _actions(context, [(tr('Ещё раз', 'Again'), 'again'), (tr('К уровням', 'Levels'), 'map')], th),
+    _actions(context, [(tr('Ещё раз', 'Again'), 'again'), l.custom ? (tr('В конструктор', 'To the constructor'), 'map') : (tr('К уровням', 'Levels'), 'map')], th),
   ]);
 }
+
+// a level from the constructor is cleared: no prizes, but a way to send it on
+String shareCustom(String code, int stars, int score) => tr('Прошёл уровень из конструктора Numo: ${'⭐' * stars}, $score очков. Попробуй: $siteUrl/#lvl=$code',
+    'I beat a Numo constructor level: ${'⭐' * stars}, $score points. Try it: $siteUrl/#lvl=$code');
+
+Widget customWinCard(BuildContext context, ChapterTheme th, Game g, {required String share}) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      _kicker(tr('Свой уровень', 'Custom level'), th),
+      _h2(tr('Уровень пройден!', 'Level cleared!'), th),
+      _stars(g.stars(), th),
+      _stats([(tr('Очки', 'Points'), '${g.score}'), (_movesLeft(), '${g.moves}')], th),
+      _note(tr('За уровни из конструктора не дают звёзд и монет — это игра с друзьями.', 'Constructor levels give no stars or coins — they are for playing with friends.'), th),
+      _actions(context, [(tr('Ещё раз', 'Again'), 'again'), (tr('В конструктор', 'To the constructor'), 'edit'), (tr('В меню', 'Menu'), 'menu')], th, share: share),
+    ]);
 
 Widget marathonEnd(BuildContext context, ChapterTheme th, int score, int other, bool record, {int coins = 0}) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       _modeIcon('∞', acc, accD),

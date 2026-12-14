@@ -10,7 +10,7 @@ import 'save.dart';
 const _api = 'https://fjlcgcxkbuggcvltvgcn.supabase.co';
 const _key = 'sb_publishable_p96mfNW9ZhmDIvI-o-AnUQ_uJuk_hom'; // public key: row level security guards the tables
 // the confirmation and password e-mails open the site, which finishes signing in there
-const siteUrl = 'https://summa-ten.vercel.app/';
+const _redirect = 'https://summa-ten.vercel.app/';
 const _authKey = 'summa.auth';
 
 // an error the screen can show: its code picks the text (cloudErrText in account.dart)
@@ -98,7 +98,7 @@ class Cloud {
   // ---------- signing in ----------
   // true when signed in at once, false when the e-mail must be confirmed first
   Future<bool> signUp(String mail, String password, String name) async {
-    final (s, d) = await _call('/auth/v1/signup?redirect_to=${Uri.encodeComponent(siteUrl)}', method: 'POST', body: {'email': mail, 'password': password, 'data': {'name': name}});
+    final (s, d) = await _call('/auth/v1/signup?redirect_to=${Uri.encodeComponent(_redirect)}', method: 'POST', body: {'email': mail, 'password': password, 'data': {'name': name}});
     if (!_ok(s)) throw _authError(s, d);
     if (d is! Map || d['access_token'] == null) return false;
     _take(d);
@@ -120,7 +120,7 @@ class Cloud {
   }
 
   Future<void> recover(String mail) async {
-    final (s, d) = await _call('/auth/v1/recover?redirect_to=${Uri.encodeComponent(siteUrl)}', method: 'POST', body: {'email': mail});
+    final (s, d) = await _call('/auth/v1/recover?redirect_to=${Uri.encodeComponent(_redirect)}', method: 'POST', body: {'email': mail});
     if (!_ok(s)) throw _authError(s, d);
   }
 
