@@ -1,6 +1,7 @@
 // Numo: screens, board drawing, input, sound, music and saved progress. The rules live in logic.js, the texts in i18n.js.
 import { LEVELS, CHAPTERS, Game, N, rng, minLen, isMirror } from './logic.js';
 import { best } from './tools/bot.mjs';
+import * as cloud from './cloud.js';
 import { t, setLang, getLang, autoLang, chName, chAbout, ruleText, fmt } from './i18n.js';
 
 const $ = s => document.querySelector(s);
@@ -57,7 +58,7 @@ const save = (() => {
   const base = {
     v: 2, stars: {}, best: {}, seen: {}, daily: {}, sound: true, music: false, vibrate: true, theme: 'auto', look: 'classic', lang: null,
     marathon: 0, endless: 0, endlessChains: 0, streak: { last: '', count: 0, best: 0 }, bonusHints: 0, bonusHammers: 0,
-    coins: 0, skin: 'classic', skins: ['classic'],
+    coins: 0, skin: 'classic', skins: ['classic'], week: '', weekPts: 0, at: 0,
     missions: { day: '', have: [0, 0, 0], claimed: false }, stats: { ...STATS0 }, ach: {}, tutorial: false, name: '',
   };
   let s;
@@ -78,7 +79,11 @@ const save = (() => {
   if (old) try { localStorage.setItem(SAVE_KEY, JSON.stringify(out)); } catch { /* private mode */ }
   return out;
 })();
-const store = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch { /* private mode */ } };
+const store = () => {
+  save.at = Date.now();
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch { /* private mode */ }
+  syncSoon();
+};
 const starsOf = n => save.stars[n] || 0;
 const unlocked = () => true;                           // every level is open from the start
 const totalStars = () => Object.values(save.stars).reduce((a, b) => a + b, 0);
@@ -227,6 +232,7 @@ function menu() {
   $('#tasks').classList.toggle('done', done === 3);
   $('#achs-n').textContent = `${Object.keys(save.ach).length}/${ACH.length}`;
   $('#coins-n').textContent = t('coins', save.coins);
+  $('#league-n').textContent = save.week === cloud.weekStart() && save.weekPts ? t('ptsN', save.weekPts) : t('leagueSub');
   $('#ch-row').innerHTML = CHAPTERS.map((_, i) => chi(i)).join('');
   setChapterColor(0); setTheme(null);
   $('#play').textContent = totalStars() ? t('cont') : t('play');
@@ -269,7 +275,7 @@ function map() {
 }
 
 // ---------- the game screen ----------
-let paid = false;                                       // coins for marathon and endless are given once a game
+let paid = false, paidLeague = false;                                    // coins for marathon and endless are given once a game
 let game = null, level = null, hints = HINTS, hammers = HAMMERS, shuffles = SHUFFLES, undos = UNDOS, busy = false, hammerMode = false;
 let mode = 'level';                                    // 'level', 'daily', 'marathon' or 'endless'
 let seed = 0, snap = null, used = null, recAtStart = 0, recToasted = false, challenge = null;
@@ -320,7 +326,7 @@ function begin(L, s) {
   game = new Game(level, seed);
   hints = HINTS; hammers = HAMMERS; shuffles = SHUFFLES; undos = UNDOS; snap = null; busy = false; sel = []; setHammer(false);
   used = { hint: 0, undo: 0, boost: 0 };
-  paid = false;
+  paid = false; paidLeague = false;
   if (!noGoals()) { save.stats.played = (save.stats.played || 0) + 1; store(); }
   recAtStart = save.endless; recToasted = false;
   window.summa.game = game;
@@ -1006,6 +1012,138 @@ function statsCard() {
   });
 }
 
+// ---------- account, cloud copy and the weekly league ----------
+const TIERS = ['🥉', '🥈', '🥇'];
+function leaguePts(n) {
+  if (save.week !== cloud.weekStart()) { save.week = cloud.weekStart(); save.weekPts = 0; }
+  save.weekPts += Math.max(0, n);
+}
+let syncTimer = 0, lastSync = 0, syncing = false;
+function syncSoon() {
+  if (!cloud.signedIn()) return;
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(() => syncNow().catch(() => { /* tried again after the next change */ }), 4000);
+}
+const leagueName = () => (save.name || cloud.email().split('@')[0] || 'Numo').slice(0, 16).padEnd(2, '.');
+async function syncNow(pullFirst = false) {
+  if (!cloud.signedIn() || syncing) return;
+  syncing = true;
+  try {
+    if (pullFirst) {
+      const remote = await cloud.pull();
+      if (remote) {
+        Object.assign(save, cloud.mergeSave(save, remote));
+        try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch { /* private mode */ }
+        applySkin();
+      }
+    }
+    if (save.week !== cloud.weekStart()) { save.week = cloud.weekStart(); save.weekPts = 0; }
+    await cloud.push(save, { name: leagueName(), week: save.week, pts: save.weekPts });
+    lastSync = Date.now();
+  } finally { syncing = false; }
+}
+const errText = e => t('cloudErr.' + (e instanceof cloud.CloudError ? e.message : 'fail'));
+const noticeCard = (title, text) => openCard(`<h2>${title}</h2><p class="tip">${text}</p><div class="actions"><button class="btn" data-close>${t('gotIt')}</button></div>`, c => { c.querySelector('[data-close]').onclick = closeCard; });
+function accountCard(mode = 'in') {
+  if (cloud.signedIn()) {
+    const when = lastSync ? new Date(lastSync).toLocaleTimeString(getLang() === 'en' ? 'en-GB' : 'ru-RU', { hour: '2-digit', minute: '2-digit' }) : '';
+    openCard(`<span class="chi c12">☁️</span><h2>${t('account')}</h2>
+      <p class="tip"><b>${esc(cloud.email())}</b></p>
+      <p class="tip">${when ? t('syncedAt', when) : t('syncText')}</p>
+      <div class="actions"><button class="btn" data-sync>${t('syncNow')}</button>
+        <div class="row"><button class="btn ghost" data-out>${t('signOut')}</button><button class="btn ghost" data-close>${t('done')}</button></div></div>`, card => {
+      card.querySelector('[data-sync]').onclick = async e => {
+        e.target.disabled = true;
+        try { await syncNow(true); toast(t('synced')); accountCard(); if (screen === 'menu') menu(); } catch (err) { toast(errText(err)); e.target.disabled = false; }
+      };
+      card.querySelector('[data-out]').onclick = async () => { await cloud.signOut(); toast(t('signedOut')); accountCard(); };
+      card.querySelector('[data-close]').onclick = closeCard;
+    });
+    return;
+  }
+  const up = mode === 'up', forgot = mode === 'forgot';
+  openCard(`<span class="chi c12">☁️</span><h2>${forgot ? t('forgot') : up ? t('signUp') : t('signIn')}</h2>
+    <p class="tip">${forgot ? t('forgotText') : t('accountText')}</p>
+    <form class="auth" novalidate>
+      ${up ? `<input name="nick" maxlength="16" autocomplete="nickname" placeholder="${t('lbNamePh')}" value="${esc(save.name)}">` : ''}
+      <input name="mail" type="email" autocomplete="email" placeholder="${t('emailPh')}">
+      ${forgot ? '' : `<input name="pass" type="password" autocomplete="${up ? 'new-password' : 'current-password'}" placeholder="${t('passPh')}">`}
+      <p class="auth-err" hidden></p>
+      <button class="btn" type="submit">${forgot ? t('sendLink') : up ? t('signUp') : t('signIn')}</button>
+    </form>
+    <p class="links">${up || forgot ? `<button class="link" data-mode="in">${t('haveAccount')}</button>` : `<button class="link" data-mode="up">${t('noAccount')}</button> · <button class="link" data-mode="forgot">${t('forgot')}</button>`}</p>
+    <div class="actions"><button class="btn ghost" data-close>${t('cancel')}</button></div>`, card => {
+    const f = card.querySelector('form'), err = card.querySelector('.auth-err');
+    const fail = text => { err.textContent = text; err.hidden = false; };
+    f.onsubmit = async e => {
+      e.preventDefault();
+      const mail = f.mail.value.trim(), pass = f.pass?.value || '', name = f.nick?.value.trim() || '';
+      if (!/^\S+@\S+\.\S+$/.test(mail)) return fail(t('cloudErr.badEmail'));
+      if (!forgot && pass.length < 6) return fail(t('cloudErr.weakPass'));
+      if (up && (name.length < 2 || name.length > 16)) return fail(t('lbNameErr'));
+      const btn = f.querySelector('button[type=submit]'); btn.disabled = true;
+      try {
+        if (forgot) { await cloud.recover(mail); return noticeCard(t('checkMail'), t('recoverSent')); }
+        if (up) {
+          save.name = name; store();
+          if (!await cloud.signUp(mail, pass, name)) return noticeCard(t('checkMail'), t('confirmSent', esc(mail)));
+        } else await cloud.signIn(mail, pass);
+        await syncNow(true);
+        toast(t('signedInT'), true);
+        closeCard();
+        if (screen === 'menu') menu();
+      } catch (er) { fail(errText(er)); btn.disabled = false; }
+    };
+    card.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => accountCard(b.dataset.mode));
+    card.querySelector('[data-close]').onclick = closeCard;
+  });
+}
+function newPasswordCard() {
+  openCard(`<h2>${t('newPass')}</h2><form class="auth" novalidate><input name="pass" type="password" autocomplete="new-password" placeholder="${t('passPh')}"><p class="auth-err" hidden></p><button class="btn" type="submit">${t('done')}</button></form>`, card => {
+    const f = card.querySelector('form'), err = card.querySelector('.auth-err');
+    f.onsubmit = async e => {
+      e.preventDefault();
+      if (f.pass.value.length < 6) { err.textContent = t('cloudErr.weakPass'); err.hidden = false; return; }
+      try { await cloud.setPassword(f.pass.value); toast(t('passChanged'), true); closeCard(); } catch (er) { err.textContent = errText(er); err.hidden = false; }
+    };
+  });
+}
+async function leagueCard() {
+  const daysLeft = 7 - Math.floor((Date.now() + 6 * 3600e3 - Date.parse(cloud.weekStart() + 'T00:00:00Z')) / 864e5);
+  const frame = (tier, body) => `<span class="chi c14">${TIERS[tier]}</span><p class="kicker">${t('daysLeft', daysLeft)}</p><h2>${t('leagueTier')[tier]}</h2>
+    <p class="tip">${t('leagueText')}</p>${body}
+    ${cloud.signedIn() ? '' : `<div class="actions"><button class="btn" data-acc>${t('signIn')}</button></div>`}
+    <div class="actions"><button class="btn ghost" data-close>${t('done')}</button></div>`;
+  const wire = card => {
+    card.querySelector('[data-close]').onclick = closeCard;
+    card.querySelector('[data-acc]')?.addEventListener('click', () => accountCard());
+  };
+  openCard(frame(0, `<p class="tip">${t('lbLoading')}</p>`), wire);
+  try {
+    if (cloud.signedIn()) await syncNow().catch(() => { /* show the table anyway */ });
+    const tier = await cloud.myTier(), rows = await cloud.league(tier), me = cloud.userId();
+    const n = rows.length, up = Math.min(3, Math.ceil(n / 3)), down = n >= 5 ? Math.min(3, Math.floor(n / 3)) : 0;
+    const body = !rows.length ? `<p class="tip">${t('lbEmpty')}</p>`
+      : `<ol class="league">${rows.map((r, i) => `<li class="${r.id === me ? 'me' : ''} ${i < up && tier < 2 ? 'up' : i >= n - down && tier > 0 ? 'down' : ''}"><span>${i + 1}</span><b>${esc(r.name)}</b><i>${fmt(r.pts)}</i></li>`).join('')}</ol>
+        <p class="tip small">${t('leagueRule')}</p>`;
+    if ($('#overlay').hidden) return;
+    openCard(frame(tier, body), wire);
+  } catch {
+    if (!$('#overlay').hidden) openCard(frame(0, `<p class="tip">${t('lbOffline')}</p>`), wire);
+  }
+}
+// on start: a link from an e-mail signs in; a signed-in player gets the cloud copy merged in
+(async () => {
+  try {
+    const link = await cloud.fromLink();
+    if (link === 'recovery') newPasswordCard();
+    else if (link === 'in') toast(t('signedInT'), true);
+    else if (link) toast(t('cloudErr.' + link), true);
+  } catch { /* offline */ }
+  if (cloud.signedIn()) syncNow(true).then(() => { if (screen === 'menu') menu(); }).catch(() => { /* offline: next time */ });
+})();
+document.addEventListener('visibilitychange', () => { if (document.hidden && cloud.signedIn()) { clearTimeout(syncTimer); syncNow().catch(() => { /* next time */ }); } });
+
 // ---------- sharing and friend challenges ----------
 const starsTxt = s => '⭐'.repeat(s);
 function shareText(kind) {
@@ -1130,6 +1268,7 @@ function endlessEnd() {
   endlessSave();
   const got = paid ? 0 : Math.floor(game.score / 1000); paid = true;
   if (got) earn(got);
+  if (!paidLeague) { paidLeague = true; leaguePts(Math.floor(game.score / 200)); }
   openCard(`<span class="chi c0 zen">🧘</span><p class="kicker">${t('endless')}</p><h2>${t('endlessOver')}</h2>
     <div class="stats"><div><small>${t('points')}</small><b>${game.score}</b></div><div><small>${t('chainsStat')}</small><b>${game.chains}</b></div><div><small>${t('recordStat')}</small><b>${save.endless}</b></div></div>
     ${got ? `<p class="coins-won">${t('coinsWon', got)}</p>` : ''}
@@ -1153,6 +1292,7 @@ function win() {
   save.stars[n] = Math.max(starsOf(n), s);
   save.stats['w' + level.chapter] = (save.stats['w' + level.chapter] || 0) + 1;
   earn(got);
+  leaguePts(10 + 5 * s);
   save.best[n] = Math.max(save.best[n] || 0, game.score);
   progress('levels');
   if (s === 3) progress('stars3');
@@ -1186,6 +1326,7 @@ function dailyWin() {
   const got = save.daily[d] ? 1 : 15;
   save.daily[d] = Math.max(save.daily[d] || 0, s);
   earn(got);
+  leaguePts(30);
   if (st.last !== d) {                                 // the streak grows once a day
     st.count = st.last === dateOf(dayNum() - 1) ? st.count + 1 : 1;
     st.last = d; st.best = Math.max(st.best, st.count);
@@ -1213,6 +1354,7 @@ function marathonEnd() {
   progress('marathon');
   const got = paid ? 0 : Math.floor(game.score / 500); paid = true;
   if (got) earn(got);
+  if (!paidLeague) { paidLeague = true; leaguePts(Math.floor(game.score / 100)); }
   checkAch(); store();
   openCard(`<span class="chi c0">∞</span><p class="kicker">${t('marathonOver')}</p><h2>${rec ? t('newRecord') : t('outOfMoves')}</h2>
     <div class="stats"><div><small>${t('points')}</small><b>${game.score}</b></div><div><small>${rec ? t('prevRecord') : t('recordStat')}</small><b>${rec ? old : save.marathon}</b></div></div>
@@ -1252,6 +1394,7 @@ function settingsCard() {
   const seg = (key, opts, cur) => `<div class="seg" data-seg="${key}">${opts.map(([v, label]) => `<button data-v="${v}" class="${v === cur ? 'on' : ''}" aria-pressed="${v === cur}">${label}</button>`).join('')}</div>`;
   openCard(`<span class="chi gear-i">⚙</span><h2>${t('settings')}</h2>
     <div class="settings">
+      <button class="set-row" data-account><span>☁️ ${t('account')}</span><small>${cloud.signedIn() ? cloud.email() : t('signInShort')}</small></button>
       ${tog('sound')}${tog('music')}${tog('vibrate')}
       <p class="set-label">${t('look')}</p>
       ${seg('look', [['classic', t('lookClassic')], ['bright', t('lookBright')]], save.look)}
@@ -1278,6 +1421,7 @@ function settingsCard() {
       settingsCard();
     };
     card.querySelector('[data-how]').onclick = () => rulesCard(screen === 'game' && level ? level.chapter : 0);
+    card.querySelector('[data-account]').onclick = () => accountCard();
   });
 }
 // after a language change: draw the visible screen again in the new language
@@ -1294,6 +1438,7 @@ $('#daily').onclick = startDaily;
 $('#tasks').onclick = tasksCard;
 $('#achs').onclick = achCard;
 $('#shop').onclick = shopCard;
+$('#league').onclick = () => leagueCard();
 $('#stats').onclick = statsCard;
 $('#lb').onclick = () => lbCard();
 $('#settings-m').onclick = settingsCard;
