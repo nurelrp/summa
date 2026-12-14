@@ -3,10 +3,12 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'cloud.dart';
 import 'logic.dart';
 import 'progress.dart';
@@ -18,6 +20,7 @@ import 'widgets.dart';
 
 part 'account.dart';
 part 'leaderboard.dart';
+part 'update.dart';
 
 final navKey = GlobalKey<NavigatorState>();
 

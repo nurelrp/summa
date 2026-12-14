@@ -81,6 +81,12 @@ class MenuScreen extends StatefulWidget {
 }
 
 class _MenuScreenState extends State<MenuScreen> with SingleTickerProviderStateMixin {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => checkForUpdate(context));
+  }
+
   late final bob = AnimationController(vsync: this, duration: const Duration(milliseconds: 2600))..repeat();
   @override
   void dispose() {
